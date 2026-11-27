@@ -1,5 +1,5 @@
 #!/bin/sh
-# Touchbar Claude hook: records what each Claude Code session is doing.
+# Claudinho hook: records what each Claude Code session is doing.
 # Usage (from Claude Code hooks): claudebar-hook.sh idle|working|waiting|done|end
 # Writes ~/.claude/claudebar/sessions/<session_id> as: state since workStart updated tool
 # Must stay silent on stdout (UserPromptSubmit output would be added to the prompt), except for
@@ -80,15 +80,26 @@ case "$event" in
     ;;
   PermissionRequest)
     # Allow / deny from the Touch Bar: only when the app is running and the option is on.
-    if [ -f "$base/approve-on" ] && pgrep -x TouchbarClaude >/dev/null 2>&1; then
+    if [ -f "$base/approve-on" ] && { pgrep -x Claudinho >/dev/null 2>&1 || pgrep -x TouchbarClaude >/dev/null 2>&1; }; then
       approve=1
       mkdir -p "$base/requests" "$base/answers" 2>/dev/null
       rm -f "$base/answers/$sid"
       printf '%s\n%s\n%s\n' "$(date +%s)" "$tool" "$(tool_detail)" > "$base/requests/$sid.tmp" && mv -f "$base/requests/$sid.tmp" "$base/requests/$sid"
     fi
     ;;
+  StopFailure)
+    # Usage limit reached: remember when, and the error text (it may say when it resets).
+    if [ "$(fieldc error)" = "rate_limit" ]; then
+      msg=$(fieldc last_assistant_message | tr '\n\t\r' '   ' | tr -d '\000-\037' | cut -c1-300)
+      det=$(fieldc error_details | tr '\n\t\r' '   ' | tr -d '\000-\037' | cut -c1-300)
+      printf '%s\n%s\n%s\n' "$(date +%s)" "$msg" "$det" > "$base/limit.tmp" && mv -f "$base/limit.tmp" "$base/limit"
+    fi
+    rm -f "$act/$sid" "$base/requests/$sid"
+    ;;
   UserPromptSubmit|Stop|SessionStart|SessionEnd) rm -f "$act/$sid" "$base/requests/$sid" ;;
 esac
+# Claude answered or ran a tool: the limit is over.
+case "$event" in Stop|PostToolUse) rm -f "$base/limit" ;; esac
 
 if [ "$state" = "end" ]; then
   rm -f "$f" "$HOME/.claude/claudebar/meta/$sid" "$act/$sid" "$base/errors/$sid" "$base/requests/$sid"

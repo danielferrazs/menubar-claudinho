@@ -93,7 +93,7 @@ func compactTokens(_ n: Int) -> String {
     return "\(n)"
 }
 
-/// Account-wide plan usage + per-session cost, captured by the Touchbar Claude status line.
+/// Account-wide plan usage + per-session cost, captured by the Claudinho status line.
 struct Limits {
     var fiveHour: Double?, fiveReset: Double?
     var week: Double?, weekReset: Double?

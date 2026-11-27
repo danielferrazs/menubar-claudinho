@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds Touchbar Claude, installs the Claude Code hooks, and (optionally) starts it at login.
+# Builds Claudinho, installs the Claude Code hooks, and (optionally) starts it at login.
 #   ./install.sh            build + hooks + launch
-#   ./install.sh --login    also start Touchbar Claude automatically when you log in
+#   ./install.sh --login    also start Claudinho automatically when you log in
 #   ./install.sh --uninstall
 set -e
 cd "$(dirname "$0")"
@@ -23,14 +23,14 @@ if "claudebar" in s.get("statusLine", {}).get("command", ""): s.pop("statusLine"
 json.dump(s, open(p, "w"), indent=2)
 PY
   launchctl unload "$AGENT" 2>/dev/null || true
-  rm -f "$AGENT"; pkill -x TouchbarClaude || true
+  rm -f "$AGENT"; pkill -x Claudinho || true; pkill -x TouchbarClaude || true
   # Keep your birthdays list; remove everything else the app and hooks wrote.
   if [ -f "$HOOK_DIR/aniversarios.txt" ]; then
     cp "$HOOK_DIR/aniversarios.txt" "$HOME/.claude/aniversarios-touchbar-claude.txt"
     echo "Seus aniversários foram guardados em ~/.claude/aniversarios-touchbar-claude.txt"
   fi
   rm -rf "$HOOK_DIR"
-  echo "Touchbar Claude removed."
+  echo "Claudinho removed."
   exit 0
 fi
 
@@ -55,6 +55,7 @@ wanted = [
     ("Notification", "permission_prompt", "waiting"),
     ("PostToolUseFailure", "*", "working"),
     ("PermissionRequest", "*", "waiting"),
+    ("StopFailure", None, "idle"),
     ("Stop", None, "done"),
     ("SessionEnd", None, "end"),
 ]
@@ -82,16 +83,17 @@ if [ "$1" = "--login" ]; then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>com.touchbarclaude.app</string>
-  <key>ProgramArguments</key><array><string>$(pwd)/build/Touchbar Claude.app/Contents/MacOS/TouchbarClaude</string></array>
+  <key>ProgramArguments</key><array><string>$(pwd)/build/Claudinho.app/Contents/MacOS/Claudinho</string></array>
   <key>RunAtLoad</key><true/>
 </dict></plist>
 PLIST
   launchctl unload "$AGENT" 2>/dev/null || true
   launchctl load "$AGENT"
-  echo "Touchbar Claude will start at login."
+  echo "Claudinho will start at login."
 fi
 
-pkill -x TouchbarClaude 2>/dev/null || true
+pkill -x Claudinho 2>/dev/null || true; pkill -x TouchbarClaude 2>/dev/null || true
 sleep 0.5
-open "build/Touchbar Claude.app"
-echo "Touchbar Claude is running. Look at your Touch Bar."
+rm -rf "build/Touchbar Claude.app"   # the old name
+open "build/Claudinho.app"
+echo "Claudinho is running. Look at your menu bar (and Touch Bar)."

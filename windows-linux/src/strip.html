@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Claudinho (tirinha)</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    #ask { display: flex; gap: 4px; margin: 0; }
+    #ask button { padding: 5px 8px; }
+  </style>
+</head>
+<!-- A tirinha sempre pode ser arrastada. -->
+<body data-view="strip" data-always="drag" data-tauri-drag-region>
+  <div class="card row" style="width: 340px; height: 48px; padding: 0 10px;" data-tauri-drag-region>
+    <canvas id="mascot" class="mascot" style="width: 56px; height: 34px;" data-tauri-drag-region></canvas>
+    <div class="texts" data-tauri-drag-region>
+      <div id="title" class="title" style="font-size: 12px;" data-tauri-drag-region>Pronto</div>
+      <div id="sub" class="sub" style="font-size: 11px;" data-tauri-drag-region>Esperando seu prompt</div>
+    </div>
+    <div id="ask" class="hidden">
+      <span id="what" class="hidden"></span>
+      <button id="allow" class="allow" title="Permitir">✓</button>
+      <button id="deny" class="deny" title="Negar">✕</button>
+      <button id="look" class="look">Ver</button>
+    </div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

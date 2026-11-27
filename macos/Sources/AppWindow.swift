@@ -87,7 +87,7 @@ struct BirthdayEntry: Identifiable, Hashable {
 
 enum BirthdayBook {
     static let header = """
-    # Aniversários do Touchbar Claude
+    # Aniversários do Claudinho
     # Um por linha:  DD/MM Nome, parentesco
     # O parentesco é opcional. Com o ano (DD/MM/AAAA), ele mostra a idade.
     # Use "eu" como nome para o seu aniversário.
@@ -172,7 +172,7 @@ struct MainView: View {
                 .frame(width: 176, height: 46)
                 .padding(.top, 44)
                 .padding(.bottom, 10)
-            Text("Touchbar Claude")
+            Text("Claudinho")
                 .font(.serif(17, .semibold))
                 .padding(.horizontal, 10)
             Text(state.statusTitle)
@@ -597,7 +597,7 @@ enum Share {
                 Fact(label: "dias", value: "\(s.days.count)")
                 Fact(label: "conquistas", value: "\(Achievements.unlocked.count)/\(Achievements.all.count)")
             }
-            Text("Touchbar Claude").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.clay).padding(.top, 6)
+            Text("Claudinho").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.clay).padding(.top, 6)
         }
         .padding(40)
         .frame(width: 640, height: 640)
@@ -850,24 +850,27 @@ struct SettingsView: View {
             PageTitle(title: "Ajustes", subtitle: "Ligue e desligue o que o Claudinho faz.")
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Touch Bar").font(.serif(17, .medium)).padding(.bottom, 4)
-                    SettingRow(Settings.keepShowing, "Manter na Touch Bar", "Volta sempre que o status muda, mesmo depois de esconder.")
-                    SettingRow(Settings.approve, "Permitir e negar pela Touch Bar", "Quando o Claude pede permissão, aparecem os botões Permitir, Negar e Ver.") { actions.approveChanged() }
-                    SettingRow(Settings.minis, "Um Claudinho por sessão", "Com 2 ou mais sessões abertas, cada uma ganha um bonequinho. Toque para ir até ela.")
-                    SettingRow(Settings.usageBar, "Barrinha de uso do plano", "Linha fina embaixo do texto com o uso do limite de 5 horas.")
-                }
-            }
-            Card {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Quando a Touch Bar não está à vista").font(.serif(17, .medium))
-                    Text("Com o Mac fechado num monitor externo, ou num Mac sem Touch Bar. O Claudinho da barra de menus está sempre lá: clique nele para abrir a Touch Bar de bolso (com Permitir e Negar), e use o botão direito para o menu.")
+                    Text("Barra de menus").font(.serif(17, .medium))
+                    Text("O Claudinho mora na barra de menus: clique nele para abrir o painel (com Permitir e Negar), clique duas vezes no Claudinho do painel para abrir o Claude, e use o botão direito para o menu.")
                         .font(.system(size: 11)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 6)
+                    SettingRow(Settings.approve, "Permitir e negar pelo Claudinho", "Quando o Claude pede permissão, aparecem os botões Permitir, Negar e Ver.") { actions.approveChanged() }
                     ModeRow(key: Settings.menuText, default: .auto, title: "Status escrito na barra de menus",
-                            detail: "Ex.: “Matutando”, “Precisa de você” ao lado do Claudinho.")
+                            detail: "Ex.: “Matutando”, “Precisa de você” ao lado do Claudinho. Automático: quando a Touch Bar não está à vista.")
                     ModeRow(key: Settings.floating, default: .never, title: "Tirinha flutuante",
-                            detail: "Uma Touch Bar preta por cima das janelas. Arraste para onde quiser.")
+                            detail: "Uma tirinha por cima das janelas. Arraste para onde quiser.")
                     TouchBarStatusLine()
+                }
+            }
+            if TouchBarPresence.hasTouchBar {
+                Card {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Touch Bar").font(.serif(17, .medium)).padding(.bottom, 4)
+                        SettingRow(Settings.touchBar, "Mostrar na Touch Bar", "O Claudinho ocupa a Touch Bar, com brilho, mídia e volume ao lado.") { actions.touchBarChanged() }
+                        SettingRow(Settings.keepShowing, "Manter na Touch Bar", "Volta sempre que o status muda, mesmo depois de esconder.")
+                        SettingRow(Settings.minis, "Um Claudinho por sessão", "Com 2 ou mais sessões abertas, cada uma ganha um bonequinho. Toque para ir até ela.")
+                        SettingRow(Settings.usageBar, "Barrinha de uso do plano", "Linha fina embaixo do texto com o uso do limite de 5 horas.")
+                    }
                 }
             }
             Card {
@@ -900,6 +903,7 @@ struct WindowActions {
     var previewHoliday: () -> Void
     var preview: (Special) -> Void
     var approveChanged: () -> Void
+    var touchBarChanged: () -> Void = {}
     var play: (AnimationItem) -> Void = { _ in }
 }
 
@@ -961,7 +965,7 @@ final class AppWindowController: NSObject, NSWindowDelegate {
                              backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
-            w.title = "Touchbar Claude"
+            w.title = "Claudinho"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: MainView(state: state, actions: actions))
             w.center()

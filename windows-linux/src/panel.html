@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Claudinho</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-view="panel">
+  <div class="card" style="width: 320px; padding: 14px;">
+    <div class="row">
+      <canvas id="mascot" class="mascot" style="width: 112px; height: 58px;"></canvas>
+      <div class="texts">
+        <div id="title" class="title">Pronto</div>
+        <div id="sub" class="sub">Esperando seu prompt</div>
+      </div>
+    </div>
+    <div id="ask" class="ask hidden">
+      <div class="what">O Claude quer permissão para:</div>
+      <code id="what"></code>
+      <div class="buttons">
+        <button id="allow" class="allow">✓ Permitir</button>
+        <button id="deny" class="deny">✕ Negar</button>
+        <button id="look" class="look">Ver</button>
+      </div>
+    </div>
+    <button id="pin" class="pin" title="Fixar: fica sempre aberto e dá para arrastar">📍</button>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

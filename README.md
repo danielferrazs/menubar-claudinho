@@ -1,12 +1,18 @@
 <p align="center">
-  <img src="Resources/AppIcon-light.png" width="160" alt="Ícone do Touchbar Claudinho">
+  <img src="macos/Resources/AppIcon-light.png" width="160" alt="Ícone do Claudinho">
 </p>
 
-<h1 align="center">Touchbar Claudinho</h1>
+<h1 align="center">Claudinho</h1>
 
 <p align="center">
-  Um bonequinho do Claude que mora na Touch Bar (e na barra de menus) e mostra, ao vivo, o que o Claude Code está fazendo.
+  Um bonequinho do Claude que mora na barra de menus e mostra, ao vivo, o que o Claude Code está fazendo.<br>
+  Em MacBooks com Touch Bar, ele também pode ocupar a Touch Bar.
 </p>
+
+| Versão | Pasta | Estado |
+|---|---|---|
+| **macOS** (barra de menus + Touch Bar como recurso) | [`macos/`](macos) | completa |
+| **Windows e Linux** (bandeja do sistema) | [`windows-linux/`](windows-linux) | em construção |
 
 ---
 
@@ -37,16 +43,18 @@ O **Claudinho** é um mascote em pixel art que reage ao Claude Code em tempo rea
 
 Ele aparece:
 
-- **na Touch Bar**, ocupando a barra toda, com os controles de brilho, mídia e volume ao lado;
-- **na barra de menus**, animado, com um painel translúcido ao clicar;
-- **numa tirinha flutuante** opcional, para quando você usa monitor externo com o Mac fechado (ou num Mac sem Touch Bar);
-- **numa janela própria**, com estatísticas, conquistas, guarda-roupa, aniversários e ajustes.
+- **na barra de menus**, animado, com um painel translúcido ao clicar (com Permitir / Negar);
+- **numa tirinha flutuante** opcional, por cima das janelas;
+- **numa janela própria**, com estatísticas, conquistas, guarda-roupa, aniversários e ajustes;
+- **na Touch Bar** (recurso para MacBooks que têm), ocupando a barra toda, com brilho, mídia e volume ao lado.
 
 Tudo em português do Brasil.
 
 ## Funcionalidades
 
-### Na Touch Bar
+### Na Touch Bar (recurso para MacBooks com Touch Bar)
+
+Liga e desliga em **Ajustes ▸ Touch Bar ▸ Mostrar na Touch Bar**.
 
 | | |
 |---|---|
@@ -95,20 +103,20 @@ Tudo em português do Brasil.
 
 - macOS com **Swift** instalado (Xcode ou Command Line Tools: `xcode-select --install`).
 - **Claude Code** (CLI, app do Claude, extensões de IDE: os hooks funcionam em todos).
-- Um MacBook **com Touch Bar** para a parte da Touch Bar. Sem Touch Bar, use a barra de menus e a tirinha flutuante.
+- A Touch Bar é opcional: sem ela, o Claudinho fica na barra de menus (e na tirinha, se quiser).
 - `python3` (vem com o macOS / Command Line Tools), usado pelo instalador para editar o `settings.json`.
 
 ## Instalação
 
 ```bash
-git clone https://github.com/<seu-usuario>/touchbar-claudinho.git
-cd touchbar-claudinho
+git clone https://github.com/<seu-usuario>/menubar-claudinho.git
+cd menubar-claudinho/macos
 ./install.sh
 ```
 
 O instalador:
 
-1. compila o app em `build/Touchbar Claude.app`;
+1. compila o app em `macos/build/Claudinho.app`;
 2. copia os hooks para `~/.claude/claudebar/`;
 3. registra os hooks e a linha de status no `~/.claude/settings.json` (faz backup em `settings.json.claudebar-backup`);
 4. abre o app.
@@ -119,11 +127,11 @@ Para ele abrir sozinho sempre que você fizer login:
 ./install.sh --login
 ```
 
-> O app roda direto da pasta `build/`. Se mover a pasta do projeto, rode `./install.sh --login` de novo.
+> O app roda direto da pasta `macos/build/`. Se mover a pasta do projeto, rode `./install.sh --login` de novo.
 
-### Configuração recomendada da Touch Bar
+### Configuração recomendada da Touch Bar (só se for usar a Touch Bar)
 
-Para o Claudinho ficar sempre visível (sem precisar segurar `fn`):
+Para o Claudinho ficar sempre visível na Touch Bar (sem precisar segurar `fn`):
 
 **Ajustes do Sistema ▸ Teclado ▸ Configurações da Touch Bar…**
 
@@ -191,14 +199,14 @@ O `build.sh` usa esse certificado automaticamente quando ele existe (e cai para 
 
 ## O app (janela)
 
-Abra pelo menu do Claudinho (**Abrir Touchbar Claude…**, `⌘O`) ou abrindo o app de novo (Spotlight, Finder). Enquanto a janela está aberta, o app aparece no Dock com o ícone que segue o tema (claro/escuro).
+Abra pelo menu do Claudinho (**Abrir Claudinho…**, `⌘O`) ou abrindo o app de novo (Spotlight, Finder). Enquanto a janela está aberta, o app aparece no Dock com o ícone que segue o tema (claro/escuro).
 
 Seções: **Início**, **Animações**, **Guarda-roupa**, **Aniversários**, **Conquistas** e **Ajustes**.
 
 ## Ajustes
 
-- **Touch Bar**: manter na Touch Bar, permitir/negar pela Touch Bar, um Claudinho por sessão, barrinha de uso do plano.
-- **Quando a Touch Bar não está à vista**: status escrito na barra de menus e tirinha flutuante (Automático / Sempre / Nunca).
+- **Barra de menus**: permitir/negar pelo Claudinho, status escrito na barra de menus e tirinha flutuante (Automático / Sempre / Nunca).
+- **Touch Bar** (só aparece em Macs com Touch Bar): mostrar na Touch Bar, manter na Touch Bar, um Claudinho por sessão, barrinha de uso do plano.
 - **Personalidade**: dançar sozinho em datas especiais, café e almoço, cochilo, bateria, facepalm, surpresas, humor de bichinho, ritmo da música.
 - **Clima**: liga/desliga e a cidade (escreva "Cidade" ou "Cidade, Estado").
 
@@ -221,7 +229,7 @@ No dia, o Claudinho põe chapéu de festa e dança de vez em quando com a mensag
 
 São 45+ datas por ano, incluindo feriados nacionais, Carnaval, Páscoa e Corpus Christi (calculados para cada ano), Dia das Mães e dos Pais, Festa Junina, Dia das Crianças, Halloween, Natal e datas nerd (May the 4th, Dia do Programador, Dia do Sysadmin, Dia do Gamer, aniversário do Claude…). Algumas têm fantasia.
 
-Veja todas em [`Sources/Holidays.swift`](Sources/Holidays.swift).
+Veja todas em [`macos/Sources/Holidays.swift`](macos/Sources/Holidays.swift).
 
 ## Conquistas, níveis e XP
 
@@ -234,7 +242,7 @@ As estatísticas vêm dos históricos do Claude Code em `~/.claude/projects` (en
 ## Como funciona por dentro
 
 ```
-Claude Code ──hooks──▶ ~/.claude/claudebar/  ◀──lê── Touchbar Claude.app
+Claude Code ──hooks──▶ ~/.claude/claudebar/  ◀──lê── Claudinho.app
                         sessions/   estado de cada sessão
                         activity/   comando/arquivo em uso
                         errors/     último comando que falhou
@@ -243,16 +251,18 @@ Claude Code ──hooks──▶ ~/.claude/claudebar/  ◀──lê── Touchb
                         status/     dados da linha de status (uso do plano)
 ```
 
-- **Hooks** (`hooks/claudebar-hook.sh`): `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop`, `SessionEnd`. Ficam em silêncio no stdout, exceto a resposta do `PermissionRequest` quando você toca em Permitir/Negar.
+- **Hooks** (`macos/hooks/claudebar-hook.sh`): `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop`, `SessionEnd`. Ficam em silêncio no stdout, exceto a resposta do `PermissionRequest` quando você toca em Permitir/Negar.
 - **Permitir/Negar**: o hook espera até 25 s por um toque na Touch Bar (ou no painel). Sem resposta, ou ao tocar em "Ver", segue o pedido normal do Claude.
-- **Linha de status** (`hooks/claudebar-statusline.sh`): guarda os dados de uso do plano e não imprime nada.
+- **Linha de status** (`macos/hooks/claudebar-statusline.sh`): guarda os dados de uso do plano e não imprime nada.
 - **Touch Bar**: usa a API privada `DFRFoundation` (a mesma de apps como o Pock) para ocupar a barra toda.
 - **Brilho, volume e mídia**: teclas do sistema simuladas (com Acessibilidade) ou APIs privadas (`DisplayServices`, `CoreAudio`, `MediaRemote`) como alternativa.
-- **Desenho**: o Claudinho é feito só de retângulos, desenhado a cada quadro (`Sources/Mascot.swift`).
+- **Desenho**: o Claudinho é feito só de retângulos, desenhado a cada quadro (`macos/Sources/Mascot.swift`).
+- **Sem limite de uso**: o hook `StopFailure` (erro `rate_limit`) avisa o app, que mostra "Sem limite de uso" e quanto falta para voltar.
 
 ## Estrutura do projeto
 
 ```
+macos/                  versão Mac
 Sources/
   main.swift        modelo de status, Touch Bar, app delegate, menu
   Mascot.swift      desenho e animações do Claudinho
@@ -270,13 +280,15 @@ hooks/              hooks do Claude Code
 Resources/          ícones (claro e escuro)
 build.sh            compila e assina o app
 install.sh          instala / desinstala
+windows-linux/          versão Windows e Linux (Tauri) — veja o README dela
 ```
 
 ## Desenvolvimento
 
 ```bash
-./build.sh                                   # compila em build/Touchbar Claude.app
-pkill -x TouchbarClaude; open "build/Touchbar Claude.app"   # reinicia
+cd macos
+./build.sh                                          # compila em build/Claudinho.app
+pkill -x Claudinho; open build/Claudinho.app        # reinicia
 ```
 
 Depois de mudar os hooks, copie-os de novo:
@@ -290,7 +302,7 @@ Prévias sem esperar o momento certo: menu do Claudinho ▸ **Prévia da animaç
 ## Desinstalar
 
 ```bash
-./install.sh --uninstall
+cd macos && ./install.sh --uninstall
 ```
 
 Remove os hooks do `settings.json`, o item de login e os arquivos em `~/.claude/claudebar/`. A sua lista de aniversários é guardada em `~/.claude/aniversarios-touchbar-claude.txt`.
@@ -308,17 +320,21 @@ killall ControlStrip
 |---|---|
 | O Claudinho só aparece segurando `fn` | Mude a Touch Bar para "Controles do App" (veja [Configuração recomendada](#configuração-recomendada-da-touch-bar)). |
 | Brilho/volume com o aviso antigo ou sem repetir ao segurar | Falta a permissão de Acessibilidade, ou ela caiu numa recompilação: use a [assinatura fixa](#assinatura-fixa-recomendado) e religue a permissão. |
-| A música não aparece | Permita o Touchbar Claude em Privacidade e Segurança ▸ Automação ▸ Spotify/Música. |
+| A música não aparece | Permita o Claudinho em Privacidade e Segurança ▸ Automação ▸ Spotify/Música. |
 | O clima não aparece | Ajustes ▸ Clima: escreva a cidade e clique em Salvar; a linha abaixo mostra o resultado. |
 | Os botões da Touch Bar sumiram | Aconteceu uma falta de espaço; reinicie o app. |
-| Permitir/Negar não aparece | Confira se o hook `PermissionRequest` está no `~/.claude/settings.json` (rode `./install.sh` de novo). |
+| Permitir/Negar não aparece | Confira se o hook `PermissionRequest` está no `~/.claude/settings.json` (rode `macos/install.sh` de novo). |
 
 ## Privacidade
 
 - Tudo fica **no seu Mac**, em `~/.claude/claudebar/` e nas preferências do app.
 - A única coisa enviada para a internet é o **nome da cidade** (e as coordenadas dela) para o [Open-Meteo](https://open-meteo.com), e só se você configurar o clima.
-- Os comandos que o Claude roda aparecem na Touch Bar e no painel: lembre disso ao compartilhar a tela.
+- Os comandos que o Claude roda aparecem no painel e na Touch Bar: lembre disso ao compartilhar a tela.
+
+## Windows e Linux
+
+Em construção em [`windows-linux/`](windows-linux), com [Tauri](https://tauri.app): Claudinho na bandeja do sistema, painel e tirinha com Permitir / Negar, e o hook embutido no próprio executável. Veja o README de lá.
 
 ## Créditos
 
-Baseado no [touchbar-claude](https://github.com/nokzon/touchbar-claude), de nokzon, que criou o Claudinho original na Touch Bar. Esta versão adiciona os controles do sistema, a barra de menus, o app, a personalidade, as estatísticas e a tradução para o português.
+Baseado no [touchbar-claude](https://github.com/nokzon/touchbar-claude), de nokzon, que criou o mascote original na Touch Bar. O Claudinho adiciona a barra de menus, o app, os controles do sistema, a personalidade, as estatísticas, a versão Windows/Linux e a tradução para o português.

@@ -481,10 +481,15 @@ final class StatusModel {
         case .idle:
             let hour = Calendar.current.component(.hour, from: Date())
             let playing = Settings.on(Settings.music) && MusicStore.shared.nowPlaying != nil
-            if Settings.on(Settings.sleep), !isPreview, !playing, t > 600 || (hour < 6 && t > 60) {
+            let limited = UsageLimit.current(detailInfo().1) != nil      // "Sem limite de uso" wins over dozing
+            if Settings.on(Settings.sleep), !isPreview, !playing, !limited, t > 600 || (hour < 6 && t > 60) {
                 return Scene(mood: .idle, t: t, title: "Dormindo", subtitle: "zzz… manda um prompt pra me acordar", sleeping: true)
             }
             let stats = StatsStore.shared.stats
+            if let lim = UsageLimit.current(detailInfo().1) {
+                return Scene(mood: .idle, t: t, title: lim.week ? "Sem limite na semana" : "Sem limite de uso",
+                             subtitle: UsageLimit.backIn(lim.until))
+            }
             if Settings.on(Settings.music), let song = MusicStore.shared.nowPlaying {
                 return Scene(mood: .idle, t: t, title: "Curtindo", subtitle: "♪ " + Self.short(song, 48), music: true)
             }
@@ -859,7 +864,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let tray = NSCustomTouchBarItem(identifier: trayId)
         tray.view = trayView
         PrivateTouchBar.addSystemTrayItem(tray)
-        PrivateTouchBar.setControlStripPresence(trayId, true)
+        PrivateTouchBar.setControlStripPresence(trayId, Settings.on(Settings.touchBar))
         PrivateTouchBar.showCloseBox(false)   // no ✕: hide the bar from the menu bar icon instead
 
         setupMenuBar()
@@ -879,6 +884,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
                 }
             },
             approveChanged: { Self.syncApproveFlag() },
+            touchBarChanged: { [weak self] in self?.applyTouchBar() },
             play: { [weak self] item in
                 self?.showBar()
                 // Long enough to see the whole thing (at least 6 s, at most 12 s).
@@ -972,7 +978,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/approve-on"))
     }
 
-    @objc func showBar() { PrivateTouchBar.present(bar, trayId: trayId) }
+    /// The Touch Bar is one of the places the Claudinho lives (a feature you can turn off).
+    @objc func showBar() {
+        guard Settings.on(Settings.touchBar), TouchBarPresence.hasTouchBar else { return }
+        PrivateTouchBar.present(bar, trayId: trayId)
+    }
+
+    func applyTouchBar() {
+        let on = Settings.on(Settings.touchBar)
+        PrivateTouchBar.setControlStripPresence(trayId, on)
+        if on { showBar() } else { PrivateTouchBar.minimize(bar) }
+    }
     @objc func hideBar() { PrivateTouchBar.minimize(bar) }
 
     @objc private func toggleKeep(_ sender: NSMenuItem) {
@@ -1000,7 +1016,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         statusLine.isEnabled = false
         menu.addItem(statusLine)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Abrir Touchbar Claude…", action: #selector(openWindow), keyEquivalent: "o").target = self
+        menu.addItem(withTitle: "Abrir Claudinho…", action: #selector(openWindow), keyEquivalent: "o").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Mostrar na Touch Bar", action: #selector(showBar), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Esconder da Touch Bar", action: #selector(hideBar), keyEquivalent: "").target = self
@@ -1028,7 +1044,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         menu.addItem(.separator())
         menu.addItem(withTitle: "Editar aniversários…", action: #selector(editBirthdays), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Sair do Touchbar Claude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Sair do Claudinho", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         // Left click: the pocket Touch Bar; right click: this menu. The icon is the live Claudinho.
         menuBar = MenuBarController(item: statusItem, menu: menu, model: model,
                                     answer: { [weak self] v in self?.model.answer(v) },
@@ -1059,7 +1075,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     @objc private func editBirthdays() {
         let url = Holiday.birthdaysFile
         if !FileManager.default.fileExists(atPath: url.path) {
-            let header = "# Aniversários do Touchbar Claude\n# Um por linha:  DD/MM Nome, parentesco\n# Use \"eu\" como nome para o seu aniversário.\n\n"
+            let header = "# Aniversários do Claudinho\n# Um por linha:  DD/MM Nome, parentesco\n# Use \"eu\" como nome para o seu aniversário.\n\n"
             try? header.write(to: url, atomically: true, encoding: .utf8)
         }
         NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
@@ -1087,7 +1103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     }
 }
 
-// `TouchbarClaude --version` style CLI flags are not needed; just run the app.
+// `Claudinho --version` style CLI flags are not needed; just run the app.
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
