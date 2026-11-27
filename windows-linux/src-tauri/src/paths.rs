@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// `~/.claude/claudebar`
 pub fn base() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".claude").join("claudebar")
+    home().join(".claude").join("claudebar")
 }
 
 pub fn dir(name: &str) -> PathBuf {
@@ -38,4 +38,24 @@ pub fn app_alive() -> bool {
         .and_then(|s| s.trim().parse::<f64>().ok())
         .map(|t| now() - t < 6.0)
         .unwrap_or(false)
+}
+
+/// A pasta de casa (o `HOME`; nos testes, uma pasta temporária).
+pub fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Os transcripts do Claude Code: `~/.claude/projects`.
+pub fn projects_dir() -> PathBuf {
+    home().join(".claude").join("projects")
+}
+
+/// Ajustes, guarda-roupa, conquistas… (só da versão Windows/Linux).
+pub fn data_file() -> PathBuf {
+    base().join("claudinho-dados.json")
+}
+
+/// `~/.claude/claudebar/aniversarios.txt` (mesmo formato da versão Mac).
+pub fn birthdays_file() -> PathBuf {
+    base().join("aniversarios.txt")
 }

@@ -69,8 +69,14 @@ pub fn run(state: &str) -> i32 {
 
     // Onde está o transcript e a pasta da sessão (o app lê modelo, uso e projeto daí).
     let transcript = text(&input, "transcript_path");
+    // Linha 4: a cadeia de processos pais, para o duplo clique achar a janela da sessão
+    // (calculada uma vez por sessão).
     if !transcript.is_empty() && state != "end" {
-        write_atomic(&base.join("meta").join(&sid), &format!("{}\n{}\n\n\n", transcript, text(&input, "cwd")));
+        let meta = base.join("meta").join(&sid);
+        let chain = std::fs::read_to_string(&meta).ok()
+            .and_then(|m| m.lines().nth(3).map(String::from)).filter(|c| !c.trim().is_empty())
+            .unwrap_or_else(|| crate::focus::parent_chain().iter().map(|p| p.to_string()).collect::<Vec<_>>().join(" "));
+        write_atomic(&meta, &format!("{}\n{}\n\n{}\n", transcript, text(&input, "cwd"), chain));
     }
 
     let mut approve = false;

@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Teste do desenho</title>
+<!-- Página de conferência: desenha todas as cenas do mascot.js numa grade. Sirva a pasta windows-linux e abra /tools/teste-desenho.html -->
+<style>
+  body { margin: 12px; font: 11px system-ui, sans-serif; background: #1d1b19; color: #ddd; }
+  body.light { background: #f3efe8; color: #333; }
+  #grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  figure { margin: 0; width: 150px; }
+  canvas { width: 150px; height: 110px; background: rgba(127,127,127,.12); display: block; }
+  figcaption { height: 14px; overflow: hidden; white-space: nowrap; }
+</style>
+<label><input type="checkbox" id="light"> fundo claro</label>
+<label><input type="checkbox" id="anim"> animar</label>
+<div id="grid"></div>
+<script type="module">
+  import { drawCentered, danceDuration, danceStyles } from "../src/mascot.js";
+  const cases = [];
+  const add = (label, scene) => cases.push([label, scene]);
+  const danceNames = ["balanço", "robô", "polichinelo", "moonwalk", "disco"];
+  for (let s = 0; s < danceStyles; s++) for (const d of [0.4, 1.3, 3.9]) add(`${danceNames[s]} ${d}s`, { mood: "idle", t: 5, dance: d, danceStyle: s });
+  add("dança plain", { mood: "idle", t: 5, dance: 0.4, danceStyle: 0, plain: true });
+  for (const k of ["party", "santa", "straw", "witch", "crown", "mask", "bunny"]) add(`fantasia ${k}`, { mood: "idle", t: 1, costume: k });
+  for (const a of ["cap", "beanie", "headphones", "flower", "sunglasses", "nerdGlasses", "scarf", "bowtie"]) add(`acess. ${a}`, { mood: "idle", t: 1, accessories: [a] });
+  for (const sp of ["coffee", "lunch", "charge", "facepalm"]) for (const u of [0.3, 1.8]) add(`${sp} ${u}s`, { mood: "idle", t: 1, special: sp, specialT: sp === "charge" && u === 1.8 ? 0.7 : u });
+  add("chuva", { mood: "idle", t: 0.3, rain: true });
+  add("música", { mood: "idle", t: 0.6, music: true });
+  add("saudade", { mood: "idle", t: 0.5, sad: true });
+  add("suor", { mood: "idle", t: 0.4, sweat: true });
+  add("cochilo", { mood: "idle", t: 1, sleeping: true });
+  add("trabalhando", { mood: "working", t: 0.6 });
+  add("esperando", { mood: "waiting", t: 0.3 });
+  add("feito 0.5s", { mood: "done", t: 0.5 });
+  add("feito 4s", { mood: "done", t: 4 });
+  add("combo: boné+óculos+cachecol", { mood: "idle", t: 1, accessories: ["cap", "sunglasses", "scarf"] });
+  add("combo: fantasia+boné (some)", { mood: "idle", t: 1, costume: "crown", accessories: ["cap", "nerdGlasses"] });
+  add("combo: chuva+gorro+suor", { mood: "idle", t: 0.3, rain: true, sweat: true, accessories: ["beanie"] });
+  add("combo: dança+fantasia", { mood: "idle", t: 1, dance: 0.4, costume: "party" });
+  add("combo: café+máscara", { mood: "idle", t: 1, special: "coffee", specialT: 1.8, costume: "mask" });
+  add("combo: feito+fantasia", { mood: "done", t: 4, costume: "witch" });
+  add("legado {mood,t}", { mood: "working", t: 0.2 });
+
+  const grid = document.getElementById("grid"), items = [];
+  for (const [label, scene] of cases) {
+    const f = document.createElement("figure"), cv = document.createElement("canvas"), cap = document.createElement("figcaption");
+    cap.textContent = label; f.append(cv, cap); grid.append(f); items.push([cv, scene]);
+  }
+  const dpr = window.devicePixelRatio || 1;
+  let start = performance.now();
+  function draw(now) {
+    const light = document.getElementById("light").checked, anim = document.getElementById("anim").checked;
+    document.body.classList.toggle("light", light);
+    const dt = anim ? (now - start) / 1000 : 0;
+    for (const [cv, scene] of items) {
+      cv.width = 150 * dpr; cv.height = 110 * dpr;
+      const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sc = { ...scene, t: scene.t + dt };
+      if (sc.dance != null) sc.dance = (scene.dance + dt) % danceDuration;
+      if (sc.special) sc.specialT = scene.specialT + dt;
+      drawCentered(ctx, 0, 0, 150, 110, sc, { stayPut: true, light });
+    }
+    if (anim) requestAnimationFrame(draw);
+  }
+  document.getElementById("light").onchange = () => draw(performance.now());
+  document.getElementById("anim").onchange = () => { start = performance.now(); draw(start); };
+  draw(0);
+  window.__ok = cases.length;
+</script>

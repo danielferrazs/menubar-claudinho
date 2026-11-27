@@ -4,7 +4,8 @@
   "description": "Janelas do Claudinho",
   "windows": [
     "panel",
-    "strip"
+    "strip",
+    "app"
   ],
   "permissions": [
     "core:default",

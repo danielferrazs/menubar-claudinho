@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claudinho</title>
+  <link rel="stylesheet" href="app-window.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <canvas class="side-mascot" data-live></canvas>
+    <div class="app-name">Claudinho</div>
+    <div class="app-status" id="side-status">&nbsp;</div>
+    <nav id="nav"></nav>
+  </aside>
+  <main id="scroll">
+    <div id="content"></div>
+  </main>
+  <script>
+    // Diagnóstico: app.html?real carrega dump.json (saída de `claudinho dump`) no lugar dos dados de mentira.
+    if (!window.__TAURI__ && location.search.includes("real")) {
+      const r = new XMLHttpRequest(); r.open("GET", "dump.json", false); r.send();
+      if (r.status === 200) window.__CLAUDINHO_DUMP__ = JSON.parse(r.responseText);
+    }
+  </script>
+  <script src="app-mock.js"></script>
+  <script type="module" src="app-window.js"></script>
+</body>
+</html>

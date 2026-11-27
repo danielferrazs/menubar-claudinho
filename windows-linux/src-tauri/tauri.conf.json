@@ -9,7 +9,9 @@
   "app": {
     "withGlobalTauri": true,
     "macOSPrivateApi": true,
-    "security": { "csp": null },
+    "security": {
+      "csp": null
+    },
     "windows": [
       {
         "label": "panel",
@@ -40,6 +42,18 @@
         "visible": false,
         "shadow": true,
         "focus": false
+      },
+      {
+        "label": "app",
+        "url": "app.html",
+        "title": "Claudinho",
+        "width": 1149,
+        "height": 841,
+        "decorations": true,
+        "resizable": true,
+        "center": true,
+        "visible": false,
+        "transparent": false
       }
     ]
   },

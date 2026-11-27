@@ -21,14 +21,44 @@ O mascote é o mesmo da versão Mac, portado para canvas ([`src/mascot.js`](src/
 
 Só foi compilado e aberto num Mac. **Falta testar de verdade no Windows e no Linux.**
 
-## Próximas etapas
+## O que já funciona (etapa 2 — tudo da versão Mac que faz sentido fora dela)
 
-- [ ] Duplo clique para abrir a janela da sessão do Claude
-- [ ] Janela do app: estatísticas, conquistas, níveis, guarda-roupa, aniversários e ajustes
-- [ ] Personalidade: danças, surpresas, clima, datas comemorativas, humor, fantasias
+- [x] **Janela do app** ("Abrir Claudinho…" no menu da bandeja), no estilo do Claude, com modo claro e escuro:
+  **Início** (nível e XP, humor e energia, streak, números, horas trabalhadas, calendário de 12 meses, resumo da semana, próxima data especial),
+  **Animações** (galeria ao vivo com "Ver no Claudinho"), **Guarda-roupa**, **Aniversários** (adicionar, editar, remover),
+  **Conquistas** (as 38) e **Ajustes**.
+- [x] **Desenho completo:** 5 danças (5 cliques rápidos no Claudinho do painel), 7 fantasias, 8 acessórios, café, almoço, raio do carregador, facepalm, chuva, tristeza e suor.
+- [x] **Personalidade:** danças em datas especiais, surpresas, cochilo, café e almoço, bateria, facepalm quando um comando falha, humor de bichinho, clima (Open-Meteo), "Sem limite de uso" com o tempo até voltar, comemoração de conquistas e de nível.
+- [x] **Estatísticas** a partir dos transcripts do Claude Code (`~/.claude/projects`), como na versão Mac.
+
+Dados da versão Windows/Linux: `~/.claude/claudebar/claudinho-dados.json` (ajustes, guarda-roupa, conquistas).
+
+- [x] **Duplo clique** no Claudinho do painel ou da tirinha: traz para a frente a janela da sessão (terminal, VS Code, app do Claude), mesmo minimizada. No Windows usa a API do sistema; no Linux, o `wmctrl` ou o `xdotool` (só X11; no Wayland o sistema não deixa um app trazer outro para a frente).
+- [x] **Dançar no ritmo da música:** no Windows, o controle de mídia do sistema (Spotify, navegador, app Música…); no Linux, o `playerctl`.
+- [x] **Prévia da resposta** no "Feito!": a primeira frase da última resposta do Claude.
+
+## Ainda falta
+
 - [ ] Instaladores prontos para baixar (sem precisar compilar)
+- [ ] Testar de verdade no Windows e no Linux
+
+### Conferir, no Mac, se compila para Windows
+
+```bash
+brew install rustup
+rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+tools/check-windows.sh
+```
 
 ## Para quem vai testar
+
+**Jeito mais fácil: peça ao Claude.** Abra o Claude Code na pasta do repositório e peça, por exemplo:
+
+> *"Monta e instala o Claudinho da pasta windows-linux pra mim."*
+
+O Claude lê o [`CLAUDE.md`](CLAUDE.md) desta pasta, que tem o passo a passo completo para Windows e Linux: pré-requisitos, compilação, instalação, conexão com o Claude Code e o que conferir.
+
+**Na mão:**
 
 1. Instale o [Rust](https://rustup.rs) e o [Node.js](https://nodejs.org) (no Linux, também as [dependências do Tauri](https://tauri.app/start/prerequisites/#linux); no Windows, o [Build Tools do Visual Studio](https://tauri.app/start/prerequisites/#windows) com "Desenvolvimento para desktop com C++").
 2. Monte o instalador:
@@ -49,7 +79,8 @@ O que vale anotar: o ícone aparece e anima? O painel abre no lugar certo? O Per
 ## Desenvolvimento
 
 Requisitos: [Rust](https://rustup.rs) e [Node.js](https://nodejs.org).
-No Linux, também as [dependências do Tauri](https://tauri.app/start/prerequisites/#linux) (WebKitGTK etc.).
+No Linux, também as [dependências do Tauri](https://tauri.app/start/prerequisites/#linux) (WebKitGTK etc.) e o OpenSSL (`libssl-dev`).
+Opcionais no Linux: `wmctrl` ou `xdotool` (duplo clique) e `playerctl` (música).
 
 ```bash
 cd windows-linux
@@ -81,6 +112,8 @@ src/                  interface
   mascot.js           o Claudinho em canvas (porte do Mascot.swift)
   app.js              liga as telas ao núcleo (status, Permitir / Negar, 📍)
   panel.html          painel da bandeja
+  app.html            janela do app (app-window.js, app-window.css, app-catalog.js)
+  app-mock.js         dados de mentira para abrir app.html num navegador
   strip.html          tirinha flutuante
   style.css
 src-tauri/
@@ -89,8 +122,19 @@ src-tauri/
   src/status.rs       decide o que o Claudinho mostra
   src/install.rs      instala / remove os hooks
   src/paths.rs        ~/.claude/claudebar e utilitários
+  src/stats.rs        estatísticas dos transcripts
+  src/achievements.rs as 38 conquistas
+  src/pet.rs          XP, níveis, humor e guarda-roupa
+  src/holidays.rs     datas comemorativas e aniversários
+  src/weather.rs      clima (Open-Meteo)
+  src/limit.rs        "Sem limite de uso" e "Volta em …"
+  src/personality.rs  danças, surpresas, café, bateria, facepalm…
+  src/settings.rs     ajustes e dados guardados
+  src/focus.rs        duplo clique: achar e trazer a janela da sessão
+  src/music.rs        o que está tocando (Windows / Linux)
+  src/reply.rs        prévia da resposta no "Feito!"
   src/tray.rs         Claudinho animado no ícone da bandeja
   tray/               quadros da animação (PNG) e frames.json
   tauri.conf.json     janelas, ícones, pacote
-tools/                gerador dos quadros da bandeja
+tools/                gerador dos quadros da bandeja e check-windows.sh
 ```

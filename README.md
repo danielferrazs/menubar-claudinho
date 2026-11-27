@@ -12,7 +12,7 @@
 | Versão | Pasta | Estado |
 |---|---|---|
 | **macOS** (barra de menus + Touch Bar como recurso) | [`macos/`](macos) | completa |
-| **Windows e Linux** (bandeja do sistema) | [`windows-linux/`](windows-linux) | em construção |
+| **Windows e Linux** (bandeja do sistema) | [`windows-linux/`](windows-linux) | pronta para testar |
 
 ---
 
@@ -333,7 +333,9 @@ killall ControlStrip
 
 ## Windows e Linux
 
-Em construção em [`windows-linux/`](windows-linux), com [Tauri](https://tauri.app): Claudinho na bandeja do sistema, painel e tirinha com Permitir / Negar, e o hook embutido no próprio executável. Veja o README de lá.
+Em [`windows-linux/`](windows-linux), com [Tauri](https://tauri.app): Claudinho animado na bandeja do sistema, painel e tirinha com Permitir / Negar, a janela do app (estatísticas, conquistas, guarda-roupa, aniversários, ajustes) e a personalidade toda. Ainda precisa ser testada nesses sistemas.
+
+Para instalar, abra o Claude Code no repositório e peça *"monta e instala o Claudinho da pasta windows-linux"*: o [`windows-linux/CLAUDE.md`](windows-linux/CLAUDE.md) tem o passo a passo. Veja também o [README de lá](windows-linux/README.md).
 
 ## Créditos
 

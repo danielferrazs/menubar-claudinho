@@ -47,10 +47,33 @@ function frame(now) {
   if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const s = state.status;
-  const t = Date.now() / 1000 - state.mood_since;
-  drawCentered(ctx, 0, 0, w, h, { mood: s.mood, t, sleeping: s.sleeping }, { stayPut: true, light: !dark() });
+  drawCentered(ctx, 0, 0, w, h, sceneFrom(state), { stayPut: true, light: !dark() });
 }
+
+/** Monta a cena do desenho a partir do status (docs/CONTRATO.md, seções 1 e 2). */
+function sceneFrom(p) {
+  const s = p.status, sc = s.scene || {}, now = Date.now() / 1000;
+  return {
+    mood: s.mood, t: now - p.mood_since, sleeping: s.sleeping,
+    dance: sc.dance ? now - sc.dance.since : null, danceStyle: sc.dance ? sc.dance.style : 0,
+    special: sc.special ? sc.special.kind : null, specialT: sc.special ? now - sc.special.since : 0,
+    costume: sc.costume || null, accessories: sc.accessories || [],
+    rain: !!sc.rain, music: !!sc.music, sad: !!sc.sad, sweat: !!sc.sweat,
+  };
+}
+
+// Cliques no Claudinho: 2 (duplo clique) abre a sessão do Claude; 5 rápidos, ele dança.
+// Espera um instante depois do último clique para saber quantos foram.
+let taps = 0, tapTimer = null;
+canvas.addEventListener("click", () => {
+  taps += 1;
+  clearTimeout(tapTimer);
+  if (taps >= 5) { taps = 0; invoke("dance"); return; }
+  tapTimer = setTimeout(() => {
+    if (taps === 2) invoke("open_session");
+    taps = 0;
+  }, 350);
+});
 
 for (const [id, value] of [["allow", "allow"], ["deny", "deny"], ["look", "dialog"]]) {
   $(id)?.addEventListener("click", () => {
