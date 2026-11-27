@@ -116,7 +116,7 @@ cd menubar-claudinho/macos
 
 O instalador:
 
-1. compila o app em `macos/build/Claudinho.app`;
+1. compila o app e instala em `~/Applications/Claudinho.app` (aparece no Spotlight, no Raycast e no Launchpad);
 2. copia os hooks para `~/.claude/claudebar/`;
 3. registra os hooks e a linha de status no `~/.claude/settings.json` (faz backup em `settings.json.claudebar-backup`);
 4. abre o app.
@@ -127,7 +127,7 @@ Para ele abrir sozinho sempre que você fizer login:
 ./install.sh --login
 ```
 
-> O app roda direto da pasta `macos/build/`. Se mover a pasta do projeto, rode `./install.sh --login` de novo.
+> Depois de instalado, o app não depende mais da pasta do projeto. Para atualizar, rode `./install.sh` de novo.
 
 ### Configuração recomendada da Touch Bar (só se for usar a Touch Bar)
 
@@ -287,8 +287,8 @@ windows-linux/          versão Windows e Linux (Tauri) — veja o README dela
 
 ```bash
 cd macos
-./build.sh                                          # compila em build/Claudinho.app
-pkill -x Claudinho; open build/Claudinho.app        # reinicia
+./build.sh             # só compila, em build/Claudinho.app
+./install.sh           # compila, copia para ~/Applications e reabre
 ```
 
 Depois de mudar os hooks, copie-os de novo:
@@ -305,7 +305,7 @@ Prévias sem esperar o momento certo: menu do Claudinho ▸ **Prévia da animaç
 cd macos && ./install.sh --uninstall
 ```
 
-Remove os hooks do `settings.json`, o item de login e os arquivos em `~/.claude/claudebar/`. A sua lista de aniversários é guardada em `~/.claude/aniversarios-touchbar-claude.txt`.
+Remove os hooks do `settings.json`, o item de login, o app em `~/Applications` e os arquivos em `~/.claude/claudebar/`. A sua lista de aniversários é guardada em `~/.claude/aniversarios-touchbar-claude.txt`.
 
 Para voltar a Touch Bar ao Control Strip expandido:
 

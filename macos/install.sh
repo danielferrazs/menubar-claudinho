@@ -8,6 +8,9 @@ cd "$(dirname "$0")"
 HOOK_DIR="$HOME/.claude/claudebar"
 SETTINGS="$HOME/.claude/settings.json"
 AGENT="$HOME/Library/LaunchAgents/com.touchbarclaude.app.plist"
+# Installed in your Applications folder, so Spotlight, Raycast and Launchpad find it.
+APPS="$HOME/Applications"
+INSTALLED="$APPS/Claudinho.app"
 
 if [ "$1" = "--uninstall" ]; then
   python3 - "$SETTINGS" remove <<'PY'
@@ -24,6 +27,7 @@ json.dump(s, open(p, "w"), indent=2)
 PY
   launchctl unload "$AGENT" 2>/dev/null || true
   rm -f "$AGENT"; pkill -x Claudinho || true; pkill -x TouchbarClaude || true
+  rm -rf "$INSTALLED"
   # Keep your birthdays list; remove everything else the app and hooks wrote.
   if [ -f "$HOOK_DIR/aniversarios.txt" ]; then
     cp "$HOOK_DIR/aniversarios.txt" "$HOME/.claude/aniversarios-touchbar-claude.txt"
@@ -35,6 +39,11 @@ PY
 fi
 
 ./build.sh
+pkill -x Claudinho 2>/dev/null || true; pkill -x TouchbarClaude 2>/dev/null || true
+mkdir -p "$APPS"
+rm -rf "$INSTALLED"
+ditto build/Claudinho.app "$INSTALLED"
+echo "Installed $INSTALLED"
 mkdir -p "$HOOK_DIR"
 cp hooks/claudebar-hook.sh "$HOOK_DIR/claudebar-hook.sh"
 chmod +x "$HOOK_DIR/claudebar-hook.sh"
@@ -83,7 +92,7 @@ if [ "$1" = "--login" ]; then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>com.touchbarclaude.app</string>
-  <key>ProgramArguments</key><array><string>$(pwd)/build/Claudinho.app/Contents/MacOS/Claudinho</string></array>
+  <key>ProgramArguments</key><array><string>$INSTALLED/Contents/MacOS/Claudinho</string></array>
   <key>RunAtLoad</key><true/>
 </dict></plist>
 PLIST
@@ -95,5 +104,7 @@ fi
 pkill -x Claudinho 2>/dev/null || true; pkill -x TouchbarClaude 2>/dev/null || true
 sleep 0.5
 rm -rf "build/Touchbar Claude.app"   # the old name
-open "build/Claudinho.app"
+# The login item (--login) may have just started it: open only if it isn't running yet.
+sleep 1
+pgrep -x Claudinho >/dev/null 2>&1 || open "$INSTALLED"
 echo "Claudinho is running. Look at your menu bar (and Touch Bar)."
