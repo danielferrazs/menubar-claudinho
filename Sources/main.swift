@@ -491,10 +491,7 @@ final class StatusModel {
             if Settings.on(Settings.pet), StatsStore.shared.loaded, PetState.from(stats).sad {
                 return Scene(mood: .idle, t: t, title: "Com saudade", subtitle: "Tô com fome de prompt 🥺", sad: true)
             }
-            var sub = "Esperando seu prompt"
-            if stats.streak >= 2 { sub += " · 🔥 \(stats.streak) dias" }
-            if Settings.on(Settings.weather), let temp = WeatherStore.shared.temperature { sub += " · \(WeatherStore.shared.emoji) \(temp)°" }
-            return Scene(mood: .idle, t: t, title: "Pronto", subtitle: sub)
+            return Scene(mood: .idle, t: t, title: "Pronto", subtitle: "Esperando seu prompt")
         case .waiting:
             if let r = request {
                 return Scene(mood: .waiting, t: t, title: "Permitir?", subtitle: Self.label(for: r.tool, detail: r.detail))
