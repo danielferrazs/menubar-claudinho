@@ -33,10 +33,15 @@ function fit() {
   if (h && h !== lastH) { lastH = h; win.setSize(new T.dpi.LogicalSize(Math.ceil(card.getBoundingClientRect().width), h)); }
 }
 
-// O Claudinho animado: 30 quadros por segundo.
+// O Claudinho animado: até 30 quadros por segundo, e só quando a janela está na tela.
 const canvas = $("mascot");
 const ctx = canvas.getContext("2d");
-function frame() {
+let visible = true, lastDraw = 0;
+setInterval(async () => { visible = await win.isVisible(); }, 500);
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!visible || now - lastDraw < 33) return;
+  lastDraw = now;
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
@@ -45,7 +50,6 @@ function frame() {
   const s = state.status;
   const t = Date.now() / 1000 - state.mood_since;
   drawCentered(ctx, 0, 0, w, h, { mood: s.mood, t, sleeping: s.sleeping }, { stayPut: true, light: !dark() });
-  requestAnimationFrame(frame);
 }
 
 for (const [id, value] of [["allow", "allow"], ["deny", "deny"], ["look", "dialog"]]) {

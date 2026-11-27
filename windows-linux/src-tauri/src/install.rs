@@ -46,6 +46,11 @@ fn remove_ours(s: &mut Value) {
     if s["hooks"].as_object().map_or(false, |h| h.is_empty()) { s.as_object_mut().unwrap().remove("hooks"); }
 }
 
+/// Os hooks deste executável já estão no settings.json?
+pub fn is_installed() -> bool {
+    load()["hooks"].as_object().map_or(false, |h| h.values().any(|g| g.as_array().map_or(false, |a| a.iter().any(ours))))
+}
+
 pub fn install(force: bool) -> i32 {
     if cfg!(target_os = "macos") && !force {
         eprintln!("No Mac, use a versão nativa (macos/ no repositório), que também tem a Touch Bar. Use --force para instalar mesmo assim.");

@@ -9,18 +9,20 @@ mod hook;
 mod install;
 mod paths;
 mod status;
+mod tray;
 
 use status::Status;
 use std::sync::Mutex;
 use std::time::Duration;
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, Rect, WindowEvent,
 };
 
-struct AppState {
-    status: Mutex<Status>,
+pub struct AppState {
+    pub status: Mutex<Status>,
     mood_since: Mutex<f64>,
     pinned: Mutex<bool>,
 }
@@ -153,6 +155,7 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .manage(AppState {
             status: Mutex::new(status::compute(0.0)),
             mood_since: Mutex::new(paths::now()),
@@ -161,9 +164,23 @@ fn main() {
         .invoke_handler(tauri::generate_handler![get_status, answer, set_pinned, hide_panel])
         .setup(|app| {
             let strip_item = CheckMenuItem::with_id(app, "strip", "Tirinha flutuante", true, false, None::<&str>)?;
+            let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+            let login_item = CheckMenuItem::with_id(app, "autostart", "Iniciar com o sistema", true, autostart_on, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Sair do Claudinho", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&strip_item, &PredefinedMenuItem::separator(app)?, &quit])?;
+            // Liga o Claudinho ao Claude Code (registra os hooks), sem precisar do terminal.
+            let connected = install::is_installed();
+            let connect = MenuItem::with_id(app, "connect",
+                if connected { "Conectado ao Claude Code ✓" } else { "Conectar ao Claude Code" }, !connected, None::<&str>)?;
+            // No Mac, quem conversa com o Claude Code é a versão nativa: lá esse item não aparece.
+            let menu = if cfg!(target_os = "macos") {
+                Menu::with_items(app, &[&strip_item, &login_item, &PredefinedMenuItem::separator(app)?, &quit])?
+            } else {
+                Menu::with_items(app, &[&connect, &PredefinedMenuItem::separator(app)?, &strip_item, &login_item,
+                                        &PredefinedMenuItem::separator(app)?, &quit])?
+            };
+            let connect_item = connect.clone();
             let strip_check = strip_item.clone();
+            let login_check = login_item.clone();
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("ícone"))
                 .tooltip("Claudinho")
@@ -171,6 +188,18 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, e| match e.id().as_ref() {
                     "strip" => toggle_strip(app, strip_check.is_checked().unwrap_or(false)),
+                    "connect" => {
+                        if install::install(true) == 0 {
+                            let _ = connect_item.set_text("Conectado ao Claude Code ✓");
+                            let _ = connect_item.set_enabled(false);
+                        } else {
+                            let _ = connect_item.set_text("Não deu para conectar (veja o README)");
+                        }
+                    }
+                    "autostart" => {
+                        let al = app.autolaunch();
+                        let _ = if login_check.is_checked().unwrap_or(false) { al.enable() } else { al.disable() };
+                    }
                     "quit" => {
                         let _ = std::fs::remove_file(paths::base().join("approve-on"));
                         app.exit(0);
@@ -186,6 +215,8 @@ fn main() {
 
             let handle = app.handle().clone();
             std::thread::spawn(move || pulse(handle));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || tray::animate(handle));
             Ok(())
         })
         .on_window_event(|w, e| {

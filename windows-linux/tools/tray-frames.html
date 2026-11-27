@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gerador dos quadros da bandeja</title>
+<!-- Abre servido por tools/save-frames.py: desenha cada quadro com o mesmo mascot.js e envia o PNG. -->
+<p id="out">gerando…</p>
+<script type="module">
+  import { drawCentered } from "../src/mascot.js";
+  // [estado, quadros, segundos entre quadros, extras da cena]
+  const sets = [
+    ["idle", 29, 0.25, {}],
+    ["working", 8, 0.09, {}],
+    ["waiting", 8, 0.2, {}],
+    ["done", 8, 0.125, {}],
+    ["sleep", 12, 0.2, { sleeping: true }],
+  ];
+  const S = 64, cv = document.createElement("canvas"); cv.width = S; cv.height = S;
+  const ctx = cv.getContext("2d");
+  let n = 0;
+  for (const [mood, count, dt, extra] of sets) {
+    for (let i = 0; i < count; i++) {
+      ctx.clearRect(0, 0, S, S);
+      // "?" e "zzz" saem pela direita: nesses, o Claudinho fica menor e mais à esquerda.
+      const side = mood === "waiting" || mood === "sleep";
+      drawCentered(ctx, side ? -9 : 0, side ? 12 : 4, S, side ? S - 14 : S - 8, { mood: mood === "sleep" ? "idle" : mood, t: i * dt, ...extra }, { stayPut: true });
+      const png = cv.toDataURL("image/png").split(",")[1];
+      await fetch(`/save?name=${mood}-${String(i).padStart(2, "0")}.png`, { method: "POST", body: png });
+      n++;
+    }
+  }
+  await fetch("/save?name=frames.json", { method: "POST", body: btoa(JSON.stringify(sets.map(([m, c, dt]) => ({ mood: m, count: c, ms: Math.round(dt * 1000) })))) });
+  document.getElementById("out").textContent = `pronto: ${n} quadros`;
+</script>

@@ -13,6 +13,9 @@ O mascote é o mesmo da versão Mac, portado para canvas ([`src/mascot.js`](src/
 - [x] **Ícone na bandeja**: um clique abre o painel colado no ícone (embaixo dele no Linux, em cima dele no Windows), e o botão direito abre o menu.
 - [x] **Painel** translúcido com o Claudinho animado e o status, mais **Permitir / Negar / Ver** quando o Claude pede permissão. O 📍 aparece com o mouse por perto: fixado, o painel fica aberto e dá para arrastar.
 - [x] **Tirinha flutuante**, ligada pelo menu da bandeja: fica por cima das janelas e dá para arrastar.
+- [x] **Claudinho animado no ícone da bandeja**, com os mesmos desenhos da versão Mac (quadros em `src-tauri/tray/`, gerados por `tools/tray-frames.html`).
+- [x] **Conectar ao Claude Code** pelo menu da bandeja (registra os hooks, sem terminal).
+- [x] **Iniciar com o sistema**, pelo menu da bandeja.
 
 ### Ainda não testado
 
@@ -20,12 +23,28 @@ Só foi compilado e aberto num Mac. **Falta testar de verdade no Windows e no Li
 
 ## Próximas etapas
 
-- [ ] Claudinho **animado** no ícone da bandeja (hoje o ícone é fixo e o status vai na dica do mouse)
 - [ ] Duplo clique para abrir a janela da sessão do Claude
 - [ ] Janela do app: estatísticas, conquistas, níveis, guarda-roupa, aniversários e ajustes
 - [ ] Personalidade: danças, surpresas, clima, datas comemorativas, humor, fantasias
-- [ ] Iniciar junto com o sistema
-- [ ] Instaladores (`.msi` / `.exe` no Windows, `.deb` / `.AppImage` no Linux) e GitHub Actions
+- [ ] Instaladores prontos para baixar (sem precisar compilar)
+
+## Para quem vai testar
+
+1. Instale o [Rust](https://rustup.rs) e o [Node.js](https://nodejs.org) (no Linux, também as [dependências do Tauri](https://tauri.app/start/prerequisites/#linux); no Windows, o [Build Tools do Visual Studio](https://tauri.app/start/prerequisites/#windows) com "Desenvolvimento para desktop com C++").
+2. Monte o instalador:
+   ```bash
+   cd windows-linux
+   npm install
+   npx tauri build
+   ```
+   Ele fica em `src-tauri/target/release/bundle/`:
+   - **Windows:** `nsis/Claudinho_*_x64-setup.exe` ou `msi/*.msi`. Como o app não é assinado, o Windows pode avisar: clique em **Mais informações ▸ Executar assim mesmo**.
+   - **Linux:** `deb/*.deb` (`sudo apt install ./Claudinho_*.deb`) ou `appimage/*.AppImage` (`chmod +x` e rode).
+3. Abra o Claudinho. Ele aparece na **bandeja do sistema**.
+4. No menu da bandeja (botão direito), clique em **Conectar ao Claude Code**.
+5. Use o Claude Code normalmente e veja o Claudinho reagir. Teste também um pedido de permissão (Permitir / Negar) e a tirinha flutuante.
+
+O que vale anotar: o ícone aparece e anima? O painel abre no lugar certo? O Permitir / Negar funciona? O consumo de CPU fica baixo?
 
 ## Desenvolvimento
 
@@ -47,6 +66,14 @@ Instalador final: `npx tauri build`.
 No **GNOME** (Ubuntu padrão), os ícones de bandeja só aparecem com a extensão
 [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/) (o Ubuntu já vem com ela). No KDE funciona direto.
 
+### Redesenhar os quadros da bandeja
+
+Os quadros do ícone animado são feitos pelo mesmo `src/mascot.js`. Se mudar o desenho, gere de novo:
+
+```bash
+python3 tools/save-frames.py 5180      # e abra http://localhost:5180/tools/tray-frames.html
+```
+
 ## Estrutura
 
 ```
@@ -62,5 +89,8 @@ src-tauri/
   src/status.rs       decide o que o Claudinho mostra
   src/install.rs      instala / remove os hooks
   src/paths.rs        ~/.claude/claudebar e utilitários
+  src/tray.rs         Claudinho animado no ícone da bandeja
+  tray/               quadros da animação (PNG) e frames.json
   tauri.conf.json     janelas, ícones, pacote
+tools/                gerador dos quadros da bandeja
 ```
