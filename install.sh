@@ -24,6 +24,11 @@ json.dump(s, open(p, "w"), indent=2)
 PY
   launchctl unload "$AGENT" 2>/dev/null || true
   rm -f "$AGENT"; pkill -x TouchbarClaude || true
+  # Keep your birthdays list; remove everything else the app and hooks wrote.
+  if [ -f "$HOOK_DIR/aniversarios.txt" ]; then
+    cp "$HOOK_DIR/aniversarios.txt" "$HOME/.claude/aniversarios-touchbar-claude.txt"
+    echo "Seus aniversários foram guardados em ~/.claude/aniversarios-touchbar-claude.txt"
+  fi
   rm -rf "$HOOK_DIR"
   echo "Touchbar Claude removed."
   exit 0
@@ -48,13 +53,16 @@ wanted = [
     ("PreToolUse", "*", "working"),
     ("PostToolUse", "*", "working"),
     ("Notification", "permission_prompt", "waiting"),
+    ("PostToolUseFailure", "*", "working"),
+    ("PermissionRequest", "*", "waiting"),
     ("Stop", None, "done"),
     ("SessionEnd", None, "end"),
 ]
 hooks = s.setdefault("hooks", {})
 for ev, matcher, st in wanted:
     groups = [g for g in hooks.get(ev, []) if not any("claudebar-hook" in h.get("command", "") for h in g.get("hooks", []))]
-    g = {"hooks": [{"type": "command", "command": cmd(st), "timeout": 5}]}
+    # PermissionRequest waits up to 25 s for a tap on the Touch Bar.
+    g = {"hooks": [{"type": "command", "command": cmd(st), "timeout": 30 if ev == "PermissionRequest" else 5}]}
     if matcher: g = {"matcher": matcher, **g}
     groups.append(g)
     hooks[ev] = groups

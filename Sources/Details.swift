@@ -10,6 +10,7 @@ struct SessionDetails {
     var startedAt: Date?
     var project = ""
     var branch = ""
+    var lastText = ""         // Claude's latest written reply (for the Done preview)
 
     var modelName: String { Self.prettyModel(model) }
 
@@ -67,12 +68,16 @@ final class TranscriptReader {
         if (obj["isSidechain"] as? Bool) == true { return }   // subagent traffic: not the main context
         if type == "user", let msg = obj["message"] as? [String: Any] {
             // Count real prompts, not tool results (those are also "user" messages).
-            if msg["content"] is String { d.prompts += 1 }
-            else if let arr = msg["content"] as? [[String: Any]], arr.contains(where: { $0["type"] as? String == "text" }) { d.prompts += 1 }
+            if msg["content"] is String { d.prompts += 1; d.lastText = "" }
+            else if let arr = msg["content"] as? [[String: Any]], arr.contains(where: { $0["type"] as? String == "text" }) { d.prompts += 1; d.lastText = "" }
         }
         guard type == "assistant", let msg = obj["message"] as? [String: Any] else { return }
         if let m = msg["model"] as? String, m.hasPrefix("claude") { d.model = m }
         if let e = obj["effort"] as? String { d.effort = e }
+        if let arr = msg["content"] as? [[String: Any]] {
+            let text = arr.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { d.lastText = text }
+        }
         if let u = msg["usage"] as? [String: Any] {
             let n = { (k: String) in (u[k] as? Int) ?? 0 }
             let ctx = n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens")
@@ -128,7 +133,7 @@ enum DetailsRenderer {
     static func draw(_ c: CGContext, bounds: CGRect, details d: SessionDetails?, limits l: Limits?) {
         var x = bounds.minX + 54
         guard let d else {
-            text("No Claude Code session yet", NSFont.systemFont(ofSize: 12), .init(white: 1, alpha: 0.6),
+            text("Nenhuma sessão do Claude Code ainda", NSFont.systemFont(ofSize: 12), .init(white: 1, alpha: 0.6),
                  at: NSPoint(x: x, y: bounds.midY - 8))
             return
         }
@@ -141,11 +146,11 @@ enum DetailsRenderer {
         }
         let vy = bounds.minY + 13
 
-        chip(d.effort.isEmpty ? "MODEL" : "MODEL · \(d.effort.uppercased())", width: 108) { x in
+        chip(d.effort.isEmpty ? "MODELO" : "MODELO · \(Self.effortPT(d.effort))", width: 108) { x in
             text(d.modelName, valueFont, .white, at: NSPoint(x: x, y: vy))
         }
 
-        chip("CONTEXT", width: 116) { x in
+        chip("CONTEXTO", width: 116) { x in
             let pct = Double(d.contextTokens) / Double(d.contextLimit)
             gauge(c, x: x, y: vy + 5, pct: pct)
             text("\(compactTokens(d.contextTokens))/\(compactTokens(d.contextLimit))", valueFont, .white,
@@ -153,7 +158,7 @@ enum DetailsRenderer {
         }
 
         if let l, let five = l.fiveHour {
-            chip("PLAN USAGE (5H · WEEK)", width: 172) { x in
+            chip("USO DO PLANO (5H · SEMANA)", width: 172) { x in
                 gauge(c, x: x, y: vy + 5, pct: five / 100)
                 var s = "\(Int(five.rounded()))%"
                 if let r = l.fiveReset { s += " ↻" + resetIn(r) }
@@ -161,22 +166,45 @@ enum DetailsRenderer {
                 text(s, valueFont, .white, at: NSPoint(x: x + 38, y: vy))
             }
         } else {
-            chip("WRITTEN", width: 92) { x in
+            chip("ESCRITO", width: 92) { x in
                 var s = compactTokens(d.outputTokens) + " tok"
                 if let cost = l?.cost { s = String(format: "$%.2f", cost) }
                 text(s, valueFont, .white, at: NSPoint(x: x, y: vy))
             }
         }
 
-        chip("SESSION", width: bounds.maxX - x) { x in
-            var parts: [String] = []
-            if !d.project.isEmpty { parts.append(d.project + (d.branch.isEmpty ? "" : " (\(d.branch))")) }
-            if let s = d.startedAt {
-                let m = Int(Date().timeIntervalSince(s) / 60)
-                parts.append(m >= 60 ? "\(m / 60)h\(m % 60)m" : "\(m)m")
-            }
-            text(parts.joined(separator: " · "), valueFont, .white, at: NSPoint(x: x, y: vy), maxWidth: bounds.maxX - x - 4)
+        chip("SESSÃO", width: bounds.maxX - x) { x in
+            text(sessionText(d), valueFont, .white, at: NSPoint(x: x, y: vy), maxWidth: bounds.maxX - x - 4)
         }
+    }
+
+    private static func effortPT(_ e: String) -> String {
+        switch e.lowercased() {
+        case "low": return "BAIXO"
+        case "medium": return "MÉDIO"
+        case "high": return "ALTO"
+        case "xhigh": return "MUITO ALTO"
+        case "max": return "MÁXIMO"
+        default: return e.uppercased()
+        }
+    }
+
+    private static func sessionText(_ d: SessionDetails) -> String {
+        var parts: [String] = []
+        if !d.project.isEmpty { parts.append(d.project + (d.branch.isEmpty ? "" : " (\(d.branch))")) }
+        if let s = d.startedAt {
+            let m = Int(Date().timeIntervalSince(s) / 60)
+            parts.append(m >= 60 ? "\(m / 60)h\(m % 60)m" : "\(m)m")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Width needed to show every chip in full (mirrors draw).
+    static func neededWidth(details d: SessionDetails?, limits l: Limits?) -> CGFloat {
+        func w(_ s: String, _ f: NSFont) -> CGFloat { NSAttributedString(string: s, attributes: [.font: f]).size().width }
+        guard let d else { return ceil(54 + w("Nenhuma sessão do Claude Code ainda", NSFont.systemFont(ofSize: 12)) + 8) }
+        let usage: CGFloat = (l?.fiveHour != nil) ? 172 : 92
+        return ceil(54 + 108 + 116 + usage + max(w("SESSÃO", labelFont), w(sessionText(d), valueFont)) + 8)
     }
 
     private static func resetIn(_ epoch: Double) -> String {

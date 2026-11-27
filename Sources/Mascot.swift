@@ -29,7 +29,26 @@ struct Scene {
     var t: Double          // seconds since this mood started
     var title: String
     var subtitle: String
+    var dance: Double? = nil   // seconds into the easter-egg dance (tap the mascot 5 times fast)
+    var danceStyle = 0         // which dance (see dancePose)
+    var costume: Costume? = nil   // worn all day on special days
+    var special: Special? = nil   // a short scene that takes over (coffee, lunch, charging, facepalm)
+    var specialT: Double = 0      // seconds into it
+    var sleeping = false          // idle for a long while: dozing with zzz
+    var sweat = false             // battery low: a drop of sweat
+    var alert = false             // subtitle in red (a command failed)
+    var accessories: [Accessory] = []   // from the wardrobe (and the weather)
+    var rain = false              // raining where you are: umbrella and drops
+    var sad = false               // Tamagotchi: hungry for prompts
+    var music = false             // something is playing: bobbing along with notes
+    var plain = false             // no confetti (the app icon)
 }
+
+enum Costume { case party, santa, straw, witch, crown, mask, bunny }
+enum Special { case coffee, lunch, charge, facepalm }
+
+let danceDuration = 4.2
+let danceStyles = 5
 
 // MARK: - Geometry & palette
 
@@ -65,12 +84,14 @@ private enum C {
     static let steelDark = rgb(0x7D858F)
     static let brick = rgb(0xC9B8A6)
     static let brickNew = rgb(0xF0DCC4)
-    static let pole = rgb(0xD9D4CB)
+    // The white bits (paper, pole, steam, zzz…) turn a warm grey on a light background (app window).
+    static var pole: CGColor { Renderer.onLight ? rgb(0x9A9286) : rgb(0xD9D4CB) }
+    static var whitePole: CGColor { Renderer.onLight ? rgb(0x9A9286) : rgb(0xFFFFFF) }
     static let gold = rgb(0xF2C14E)
     static let ink = rgb(0x1E1E1E)
     static let flagDark = rgb(0x4A4A4A)   // visible on the black Touch Bar
-    static let paper = rgb(0xF4F1EA)
-    static let confetti: [CGColor] = [0xD97757, 0xF2C14E, 0x6FB7E8, 0x8BD17C, 0xE86FA8, 0xF4F1EA].map(rgb)
+    static var paper: CGColor { Renderer.onLight ? rgb(0x9A9286) : rgb(0xF4F1EA) }
+    static var confetti: [CGColor] { [0xD97757, 0xF2C14E, 0x6FB7E8, 0x8BD17C, 0xE86FA8, Renderer.onLight ? 0x9A9286 : 0xF4F1EA].map(rgb) }
 }
 
 // MARK: - Easing / helpers (GSAP-style)
@@ -257,6 +278,119 @@ private func waitingPose(_ t: Double) -> Pose {
     return p
 }
 
+// Easter egg dances (tap the mascot 5 times fast; tap again while dancing for the next one).
+// Every dance ends with the same finale: a jump with both arms up.
+// Arms are 22x22 blocks that rotate around their own centre, so rotating them does little:
+// they're placed instead (like the shrug in waitingPose), using the spots below.
+private typealias ArmSpot = (x: CGFloat, y: CGFloat)   // x: outwards from the body, y: down
+private let armRest: ArmSpot = (0, 0), armOut: ArmSpot = (11, 0), armUp: ArmSpot = (11, -27)
+private let armHigh: ArmSpot = (16, -34), armDown: ArmSpot = (8, 12), armHip: ArmSpot = (7, 8)
+
+private func mix(_ a: ArmSpot, _ b: ArmSpot, _ k: Double) -> ArmSpot {
+    (a.x + (b.x - a.x) * CGFloat(k), a.y + (b.y - a.y) * CGFloat(k))
+}
+private func place(_ p: inout Pose, left l: ArmSpot, right r: ArmSpot) {
+    p.lArm.dx = -l.x; p.lArm.dy = l.y
+    p.rArm.dx = r.x;  p.rArm.dy = r.y
+}
+
+private func dancePose(_ style: Int, _ t: Double) -> Pose {
+    if t > danceDuration - 0.7 {
+        var p = Pose()
+        p.eyes = .happy
+        let u = seg(t, danceDuration - 0.7, danceDuration - 0.35)
+        p.gy = CGFloat(-12 * sin(u * .pi))
+        place(&p, left: armHigh, right: armHigh)
+        p.bodySY = 1.04
+        return p
+    }
+    switch style % danceStyles {
+    case 1: return robotPose(t)
+    case 2: return jumpingJackPose(t)
+    case 3: return moonwalkPose(t)
+    case 4: return discoPose(t)
+    default: return groovePose(t)
+    }
+}
+
+/// Groove: side to side with a hop on every beat, one arm up and the other out, swapping.
+private func groovePose(_ t: Double) -> Pose {
+    var p = Pose()
+    p.eyes = .happy
+    let beat = 0.32
+    let swing = sin(t * .pi / beat)                 // -1 ... 1, one side per beat
+    lean(&p, swing * 0.7)
+    p.gx = CGFloat(9 * swing)
+    p.gy = CGFloat(-7 * abs(swing))
+    let k = (swing + 1) / 2
+    place(&p, left: mix(armOut, armUp, k), right: mix(armUp, armOut, k))
+    if Int(t / (beat * 4)) % 2 == 1 { p.bodyRot += CGFloat(6 * swing) }   // extra wiggle every other bar
+    return p
+}
+
+/// Robot: stiff, snapping from one pose to the next on every beat.
+private func robotPose(_ t: Double) -> Pose {
+    var p = Pose()
+    p.eyes = .focused
+    let beat = 0.28
+    let step = Int(t / beat) % 4
+    let snap = seg(fmod(t, beat), 0, 0.05)           // quick snap into each pose
+    let poses: [(l: ArmSpot, r: ArmSpot, dx: CGFloat)] = [
+        (armUp, armOut, -3), (armUp, armUp, 0), (armOut, armUp, 3), (armDown, armDown, 0),
+    ]
+    let prev = poses[(step + 3) % 4], cur = poses[step]
+    place(&p, left: mix(prev.l, cur.l, snap), right: mix(prev.r, cur.r, snap))
+    p.bodyDX = prev.dx + (cur.dx - prev.dx) * CGFloat(snap)
+    p.eyeDX = cur.dx * 1.3
+    p.gy = step == 3 ? -3 : 0
+    p.legLift = step % 2 == 0 ? [4, 0, 4, 0] : [0, 4, 0, 4]
+    return p
+}
+
+/// Jumping jacks: hop with arms flying up and legs splaying out, land with a squash.
+private func jumpingJackPose(_ t: Double) -> Pose {
+    var p = Pose()
+    p.eyes = .happy
+    let u = fmod(t, 0.5) / 0.5
+    let open = sin(u * .pi)
+    p.gy = CGFloat(-12 * open)
+    place(&p, left: mix(armDown, armHigh, open), right: mix(armDown, armHigh, open))
+    p.legRot = [-14, -5, 5, 14].map { $0 * CGFloat(open) }
+    if u < 0.12 { p.bodySY = 0.92 }
+    return p
+}
+
+/// Moonwalk: glides one way while facing the other, legs taking turns, then back again.
+private func moonwalkPose(_ t: Double) -> Pose {
+    var p = Pose()
+    let phase = fmod(t, 3.0) / 3.0
+    let goingLeft = phase < 0.5
+    let k = goingLeft ? phase * 2 : (phase - 0.5) * 2
+    p.gx = CGFloat(goingLeft ? 35 - 70 * k : -35 + 70 * k)
+    let face: CGFloat = goingLeft ? 1 : -1           // looks opposite to where it's gliding
+    p.eyeDX = 4 * face
+    p.bodyRot = -4 * face
+    let beat = Int(t / 0.22) % 2
+    p.legLift = beat == 0 ? [7, 0, 7, 0] : [0, 7, 0, 7]
+    let sw = (sin(t * 2 * .pi / 0.44) + 1) / 2
+    place(&p, left: mix(armRest, armOut, sw), right: mix(armOut, armRest, sw))
+    return p
+}
+
+/// Disco: one arm points high up and out, then down across, the other hand on the hip.
+private func discoPose(_ t: Double) -> Pose {
+    var p = Pose()
+    p.eyes = .happy
+    let k = sin(t * 2 * .pi / 0.8)                  // -1 ... 1
+    let up = (k + 1) / 2
+    place(&p, left: armHip, right: mix(armDown, armHigh, up))
+    p.bodyRot = CGFloat(5 * k)
+    p.bodyDX = CGFloat(3 * k)
+    p.gy = CGFloat(-3 * abs(k))
+    p.eyeDX = CGFloat(3 * k)
+    return p
+}
+
 private let celebrateDuration = 3.0   // three full stomp cycles (24 frames x 125 ms)
 private let stompFrame = 0.125
 
@@ -359,6 +493,12 @@ private func flagCells(_ shape: FlagShape) -> [(Int, Int)] {
 
 /// How far up the view reaches: zooms out for the flag so the pole fits in the 30 pt bar.
 private func viewTop(_ sc: Scene) -> CGFloat {
+    if sc.dance != nil { return -40 }             // room for the hops and raised arms
+    if sc.special == .coffee || sc.special == .lunch || sc.special == .charge { return -34 }
+    if sc.costume != nil, sc.mood != .done { return -38 }   // room for the hat
+    if sc.sleeping { return -30 }                  // room for the zzz
+    if sc.rain || sc.music { return -40 }          // room for the umbrella / the notes
+    if sc.accessories.contains(where: { $0.slot == .head }) { return -30 }
     guard sc.mood == .done else { return G.viewTop }
     let celebrateTop: CGFloat = -80     // room for the reaching hand and the confetti
     if sc.t <= celebrateDuration { return celebrateTop }
@@ -368,15 +508,18 @@ private func viewTop(_ sc: Scene) -> CGFloat {
 // MARK: - Renderer
 
 enum Renderer {
+    /// Drawing on a light background (the app window in light mode): white details go grey.
+    static var onLight = false
+
     /// Draws the scene into `bounds` of a flipped view.
-    static func draw(_ c: CGContext, bounds: CGRect, scene: Scene, compact: Bool) {
+    static func draw(_ c: CGContext, bounds: CGRect, scene: Scene, compact: Bool, text: Bool = true) {
         let s0 = bounds.height / G.viewUnits
         let top = viewTop(scene)
         let s = bounds.height / (G.ground + 3 - top)
         let keepCentre = G.body.midX * (s0 - s)     // zooming keeps the mascot centred where it was
         let x0: CGFloat = (compact ? bounds.minX + 2 + 10 * s0 : bounds.minX + 8 + 22 * s0) + keepCentre
 
-        if !compact {
+        if !compact && text {
             drawText(scene, x: bounds.minX + 8 + 22 * s0 + 206 * s0 + 10, maxX: bounds.maxX - 6, bounds: bounds)
         }
 
@@ -388,8 +531,46 @@ enum Renderer {
         c.restoreGState()
     }
 
+    private static var costume: Costume?
+    private static var accessories: [Accessory] = []
+    private static var umbrella = false
+
     private static func drawStage(_ c: CGContext, _ sc: Scene, compact: Bool) {
+        costume = sc.costume
+        accessories = sc.accessories
+        umbrella = sc.rain && sc.special == nil && sc.dance == nil
+        if sc.rain { drawRain(c, sc.t) }
+        defer { if sc.sweat { drawSweat(c, sc.t) } }
         let t = sc.t
+        if let sp = sc.special, sc.dance == nil {
+            let u = sc.specialT
+            switch sp {
+            case .coffee: drawMascot(c, coffeePose(u), bodyProp: { c in drawCoffee(c, u) })
+            case .lunch: drawMascot(c, lunchPose(u), bodyProp: { c in drawLunch(c, u) })
+            case .charge: drawBolt(c, u); drawMascot(c, chargePose(u))
+            case .facepalm: drawMascot(c, facepalmPose(u), bodyProp: { c in drawPalm(c, u) })
+            }
+            return
+        }
+        if sc.mood == .idle, sc.sleeping {
+            drawMascot(c, sleepPose(t))
+            drawZzz(c, t)
+            return
+        }
+        if sc.mood == .idle, sc.dance == nil, sc.music {
+            drawMascot(c, musicPose(t))
+            drawNotes(c, t)
+            return
+        }
+        if sc.mood == .idle, sc.dance == nil, sc.sad {
+            drawMascot(c, sadPose(t), bodyProp: { c in drawTear(c, t) })
+            return
+        }
+        if let d = sc.dance {
+            if !sc.plain { drawConfetti(c, d) }
+            drawMascot(c, dancePose(sc.danceStyle, d))
+            return
+        }
         switch sc.mood {
         case .idle:
             var p = idlePose(t)
@@ -481,6 +662,9 @@ enum Renderer {
         }
         c.fill(G.body)
         drawEyes(c, p)
+        for a in accessories where !(a.slot == .head && costume != nil) { drawAccessory(c, a, p) }
+        if let k = costume { drawCostume(c, k, p) }
+        if umbrella { drawUmbrella(c) }
         bodyProp?(c)
         if let prop {
             c.saveGState(); applyArm(c, p.rArm, pivot: G.rPivot); prop(c); c.restoreGState()
@@ -551,7 +735,7 @@ enum Renderer {
             c.fill(CGRect(x: poleX + topShift + CGFloat(col) * g, y: poleTopY + CGFloat(row) * g,
                           width: g, height: g))
         }
-        c.setFillColor(rgb(0xFFFFFF))   // white pole
+        c.setFillColor(C.whitePole)     // white pole
         var y = poleTopY
         while y < handTop {
             let lower = y >= handTop - 3 * g
@@ -746,6 +930,32 @@ enum Renderer {
 
     static var workingTitleWidth: CGFloat = 82
 
+    /// The mascot alone, centred in `bounds` (the app window's animation gallery).
+    /// `stayPut`: no idle stroll / brick wall (small spots like the menu bar panel).
+    static func drawCentered(_ c: CGContext, bounds: CGRect, scene: Scene, stayPut: Bool = false) {
+        let top = viewTop(scene)
+        let s = bounds.height / (G.ground + 3 - top)
+        c.saveGState()
+        c.clip(to: bounds)
+        c.translateBy(x: bounds.midX - G.body.midX * s, y: bounds.minY - top * s)
+        c.scaleBy(x: s, y: s)
+        drawStage(c, scene, compact: stayPut)
+        c.restoreGState()
+    }
+
+    /// Where the status text starts in the full bar.
+    static func textX(height: CGFloat = 30) -> CGFloat { 8 + 22 * (height / G.viewUnits) + 206 * (height / G.viewUnits) + 10 }
+
+    /// Width the full bar needs so the whole title and subtitle are visible (mirrors drawText).
+    static func neededWidth(_ sc: Scene, height: CGFloat = 30) -> CGFloat {
+        let s0 = height / G.viewUnits
+        let x = 8 + 22 * s0 + 206 * s0 + 10
+        let title = NSAttributedString(string: sc.title, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)]).size().width
+        let col = sc.mood == .working ? max(workingTitleWidth, title) : title
+        let sub = NSAttributedString(string: sc.subtitle, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .regular)]).size().width
+        return ceil(x + col + 10 + sub + 8)
+    }
+
     private static func drawText(_ sc: Scene, x: CGFloat, maxX: CGFloat, bounds: CGRect) {
         let title = NSAttributedString(string: sc.title, attributes: [
             .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
@@ -756,7 +966,7 @@ enum Renderer {
         let sub = NSAttributedString(string: sc.subtitle, attributes: [
             .paragraphStyle: para,
             .font: NSFont.systemFont(ofSize: 12, weight: .regular),
-            .foregroundColor: NSColor(white: 1, alpha: 0.6),
+            .foregroundColor: sc.alert ? NSColor(srgbRed: 1, green: 0.45, blue: 0.4, alpha: 1) : NSColor(white: 1, alpha: 0.6),
         ])
         let th = title.size().height
         let y = bounds.midY - th / 2
@@ -767,5 +977,346 @@ enum Renderer {
         let subX = x + titleCol + 10
         sub.draw(with: NSRect(x: subX, y: y + (th - sub.size().height) / 2 + 0.5, width: max(0, maxX - subX), height: sub.size().height),
                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+}
+
+
+// MARK: - Extra scenes: sleep, coffee, lunch, charging, facepalm, costumes
+
+private func px(_ c: CGContext, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ col: CGColor) {
+    c.setFillColor(col)
+    c.fill(CGRect(x: x, y: y, width: w, height: h))
+}
+
+private enum C2 {
+    static var white: CGColor { Renderer.onLight ? rgb(0xA39C90) : rgb(0xF4F1EA) }
+    static let red = rgb(0xD64541)
+    static let gold = rgb(0xF2C14E)
+    static let blue = rgb(0x6FB7E8)
+    static let pink = rgb(0xE86FA8)
+    static let straw = rgb(0xE8C77A)
+    static let strawDark = rgb(0xC9A04E)
+    static let purple = rgb(0x7D4CA8)
+    static let night = rgb(0x3B2A4A)
+    static let orange = rgb(0xF28C38)
+    static let coffee = rgb(0x6B4226)
+    static let green = rgb(0x8BD17C)
+    static let drop = rgb(0x7FC8F8)
+}
+
+/// Dozing: eyes shut, slow deep breaths, sunk a little lower.
+func sleepPose(_ t: Double) -> Pose {
+    var p = Pose()
+    let b = sin(t * 2 * .pi / 4.2)
+    p.blink = 0.12
+    p.eyeDY = 3
+    p.bodyDY = 3 + CGFloat(1.5 * b)
+    p.bodySY = 1 + 0.025 * CGFloat(b)
+    p.lArm.dy = 4; p.rArm.dy = 4
+    return p
+}
+
+/// Coffee: cup in the right hand, lifted for a sip now and then.
+func coffeePose(_ t: Double) -> Pose {
+    var p = Pose()
+    let u = fmod(t, 2.6)
+    let sip = u > 1.4 && u < 2.2 ? sin(seg(u, 1.4, 2.2) * .pi) : 0
+    p.rArm.dx = 6; p.rArm.dy = CGFloat(6 - 16 * sip)
+    p.eyes = sip > 0.5 ? .happy : .normal
+    p.eyeDX = 2
+    p.bodyRot = CGFloat(-2 * sip)
+    breathe(&p, t)
+    return p
+}
+
+/// Lunch: a bowl held in front, the spoon hand going up and down.
+func lunchPose(_ t: Double) -> Pose {
+    var p = Pose()
+    p.eyes = .happy
+    let bite = max(0, sin(t * 2 * .pi / 1.1))
+    p.lArm.dx = 10; p.lArm.dy = 16
+    p.rArm.dx = -8; p.rArm.dy = CGFloat(16 - 14 * bite)
+    p.eyeDY = 2
+    p.gy = CGFloat(-1.5 * bite)
+    return p
+}
+
+/// Charging: catches a lightning bolt and gets a jolt of energy.
+func chargePose(_ t: Double) -> Pose {
+    var p = Pose()
+    let k = fmod(t, 1.2)
+    let jolt = k > 0.55 && k < 0.85 ? sin(seg(k, 0.55, 0.85) * .pi) : 0
+    p.eyes = jolt > 0 ? .happy : .normal
+    p.eyeDX = jolt > 0 ? 0 : 4
+    p.gy = CGFloat(-9 * jolt)
+    p.lArm.dx = CGFloat(-11 * jolt); p.lArm.dy = CGFloat(-20 * jolt)
+    p.rArm.dx = CGFloat(11 * jolt); p.rArm.dy = CGFloat(-20 * jolt)
+    p.bodySY = 1 + 0.05 * CGFloat(jolt)
+    return p
+}
+
+/// Facepalm: the right hand comes up over the eye, body slumps.
+func facepalmPose(_ t: Double) -> Pose {
+    var p = Pose()
+    let up = power2Out(seg(t, 0, 0.25))
+    p.rArmHidden = up > 0.5            // the hand over the face is drawn on top (drawPalm)
+    p.rArm.dx = CGFloat(-12 * up); p.rArm.dy = CGFloat(-15 * up)
+    p.bodyRot = CGFloat(-4 * up)
+    p.bodyDY = CGFloat(3 * up)
+    p.eyeDY = CGFloat(3 * up)
+    p.blink = 1 - 0.6 * CGFloat(up)
+    p.lArm.dy = CGFloat(4 * up)
+    let shake = t > 0.4 ? sin((t - 0.4) * 2 * .pi / 0.5) : 0     // slow head shake
+    p.bodyDX = CGFloat(2 * shake)
+    return p
+}
+
+extension Renderer {
+    /// Little pixel "z"s drifting up and to the right.
+    static func drawZzz(_ c: CGContext, _ t: Double) {
+        for i in 0..<3 {
+            let k = fmod(t / 2.4 + Double(i) / 3, 1)
+            let s = CGFloat(4 + 3 * k)
+            let x = 100 + CGFloat(22 * k), y = 4 - CGFloat(38 * k)
+            let a = CGFloat(k < 0.15 ? k / 0.15 : (k > 0.75 ? (1 - k) / 0.25 : 1))
+            let col = C2.white.copy(alpha: a) ?? C2.white
+            px(c, x, y, s * 3, s, col)                      // top bar
+            px(c, x + s * 2, y + s, s, s, col)              // diagonal
+            px(c, x + s, y + s * 2, s, s, col)
+            px(c, x, y + s * 3, s * 3, s, col)              // bottom bar
+        }
+    }
+
+    /// The facepalm hand, over the right eye, a shade darker so it reads against the face.
+    static func drawPalm(_ c: CGContext, _ t: Double) {
+        let up = power2Out(seg(t, 0, 0.25))
+        guard up > 0.5 else { return }
+        px(c, 70, 5 + CGFloat(10 * (1 - up)), 24, 22, rgb(0xC0613F))
+        px(c, 92, 14, 10, 14, rgb(0xC0613F))          // wrist back to the body edge
+    }
+
+    static func drawSweat(_ c: CGContext, _ t: Double) {
+        let k = fmod(t, 1.6) / 1.6
+        let y = -2 + CGFloat(16 * k)
+        let col = C2.drop.copy(alpha: CGFloat(1 - k)) ?? C2.drop
+        px(c, 100, y, 5, 5, col)
+        px(c, 101, y - 3, 3, 3, col)
+    }
+
+    /// Mug in the right hand (drawn in body space, following the hand).
+    static func drawCoffee(_ c: CGContext, _ t: Double) {
+        let u = fmod(t, 2.6)
+        let sip = u > 1.4 && u < 2.2 ? sin(seg(u, 1.4, 2.2) * .pi) : 0
+        let hx: CGFloat = 85 + 6 + 20, hy: CGFloat = 22 + CGFloat(6 - 16 * sip)
+        px(c, hx, hy - 4, 16, 18, C2.white)                // mug
+        px(c, hx + 16, hy + 1, 5, 9, C2.white)             // handle
+        px(c, hx + 2, hy - 4, 12, 3, C2.coffee)            // coffee
+        for i in 0..<2 {                                    // steam
+            let k = fmod(t * 0.9 + Double(i) * 0.5, 1)
+            let a = CGFloat(1 - k) * 0.8
+            px(c, hx + 4 + CGFloat(i) * 6 + CGFloat(2 * sin(k * 6)), hy - 10 - CGFloat(18 * k), 3, 5, C2.white.copy(alpha: a) ?? C2.white)
+        }
+    }
+
+    /// Bowl in front with food and steam; a spoon in the right hand.
+    static func drawLunch(_ c: CGContext, _ t: Double) {
+        let bite = max(0, sin(t * 2 * .pi / 1.1))
+        px(c, 24, 44, 60, 6, C2.green)                       // food
+        px(c, 38, 42, 10, 4, C2.red)
+        px(c, 58, 41, 9, 5, C2.gold)
+        px(c, 20, 48, 68, 10, C2.white)                      // bowl
+        px(c, 28, 58, 52, 6, C2.white)
+        let sx: CGFloat = 70, sy: CGFloat = 30 - CGFloat(14 * bite)
+        px(c, sx, sy, 4, 18, rgb(0xA7AFB8))                  // spoon
+        px(c, sx - 2, sy - 4, 8, 6, rgb(0xA7AFB8))
+        for i in 0..<3 {
+            let k = fmod(t * 0.8 + Double(i) / 3, 1)
+            px(c, 32 + CGFloat(i) * 16 + CGFloat(2 * sin(k * 7)), 36 - CGFloat(26 * k), 3, 5, C2.white.copy(alpha: CGFloat(1 - k) * 0.7) ?? C2.white)
+        }
+    }
+
+    /// A lightning bolt flying in from the right and into the mascot, once per 1.2 s.
+    static func drawBolt(_ c: CGContext, _ t: Double) {
+        let k = fmod(t, 1.2) / 0.55
+        guard k < 1 else { return }
+        let x = 190 - CGFloat(120 * power2InOut(min(1, k))), y: CGFloat = 8
+        let rects: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [(6, 0, 8, 6), (3, 6, 8, 6), (0, 12, 14, 5), (6, 17, 7, 6), (4, 23, 6, 6)]
+        for r in rects { px(c, x + r.0, y + r.1, r.2, r.3, C2.gold) }
+    }
+
+    /// Hats and masks for special days, drawn in body space (body spans x 11...96, y 0...60).
+    static func drawCostume(_ c: CGContext, _ k: Costume, _ p: Pose) {
+        switch k {
+        case .party:
+            let rows: [(CGFloat, CGFloat)] = [(6, -30), (14, -24), (22, -18), (30, -12), (38, -6)]
+            for (i, r) in rows.enumerated() { px(c, 53.5 - r.0 / 2, r.1, r.0, 6, i % 2 == 0 ? C2.gold : C2.blue) }
+            px(c, 49.5, -37, 8, 7, C2.pink)
+        case .santa:
+            px(c, 22, -14, 64, 8, C2.red)
+            px(c, 32, -21, 46, 7, C2.red)
+            px(c, 46, -27, 34, 6, C2.red)
+            px(c, 74, -24, 16, 6, C2.red)                    // tip flopping right
+            px(c, 88, -27, 10, 10, C2.white)                 // pompom
+            px(c, 14, -6, 80, 8, C2.white)                   // brim
+        case .straw:
+            px(c, 26, -18, 56, 12, C2.straw)
+            px(c, 26, -10, 56, 4, C2.red)                    // band
+            px(c, -4, -6, 116, 6, C2.strawDark)              // brim
+            px(c, 34, -16, 5, 4, C2.strawDark); px(c, 62, -15, 5, 4, C2.strawDark)
+        case .witch:
+            px(c, 30, -12, 48, 7, C2.night)
+            px(c, 38, -19, 32, 7, C2.night)
+            px(c, 46, -26, 18, 7, C2.night)
+            px(c, 54, -32, 12, 6, C2.night)
+            px(c, 62, -36, 8, 5, C2.night)                   // bent tip
+            px(c, 30, -9, 48, 4, C2.orange)                  // band
+            px(c, 0, -5, 108, 5, C2.night)                   // brim
+        case .crown:
+            px(c, 22, -8, 64, 8, C2.gold)
+            for x in [22, 48.5, 75] as [CGFloat] { px(c, x, -16, 10, 8, C2.gold) }
+            px(c, 50, -6, 7, 5, C2.red)
+            px(c, 28, -5, 5, 4, C2.blue); px(c, 74, -5, 5, 4, C2.blue)
+        case .mask:
+            px(c, 13, 8, 82, 19, C2.purple)
+            px(c, 13, 8, 82, 3, C2.gold)
+            px(c, 90, -14, 7, 22, C2.pink)                   // feather
+            px(c, 96, -18, 6, 14, C2.gold)
+            drawEyesOnTop(c, p)
+        case .bunny:
+            for x in [26, 70] as [CGFloat] {
+                px(c, x, -30, 12, 30, C2.white)
+                px(c, x + 3, -26, 6, 22, C2.pink)
+            }
+        }
+    }
+
+    /// The mask covers the face; the eyes show through it.
+    private static func drawEyesOnTop(_ c: CGContext, _ p: Pose) {
+        c.setFillColor(C.clay)                         // eye holes show the face
+        for ex in [20, 76] as [CGFloat] { c.fill(CGRect(x: ex + p.eyeDX - 2, y: 12 + p.eyeDY - 2, width: 15, height: 15)) }
+        c.setFillColor(rgb(0x2A1B16))
+        for ex in [20, 76] as [CGFloat] { c.fill(CGRect(x: ex + p.eyeDX, y: 12 + p.eyeDY, width: 11, height: 11 * p.blink)) }
+    }
+}
+
+
+// MARK: - Wardrobe, weather, mood and music
+
+/// Sad: eyes down, shoulders low, slow sighs.
+func sadPose(_ t: Double) -> Pose {
+    var p = Pose()
+    let b = sin(t * 2 * .pi / 3.6)
+    p.eyeDY = 4
+    p.eyeDX = -1
+    p.bodyDY = 3 + CGFloat(b)
+    p.lArm.dy = 6; p.rArm.dy = 6
+    p.bodyRot = -2
+    blink(&p, t)
+    return p
+}
+
+/// Bobbing to the music: a bounce on every beat, leaning side to side.
+func musicPose(_ t: Double) -> Pose {
+    var p = Pose()
+    p.eyes = .happy
+    let beat = 0.5
+    let k = sin(t * .pi / beat)
+    p.bodyDY = CGFloat(3 * abs(k))
+    p.bodyRot = CGFloat(3 * k)
+    p.eyeDX = CGFloat(2 * k)
+    p.lArm.dy = CGFloat(3 * abs(k)); p.rArm.dy = CGFloat(3 * abs(k))
+    p.legSY = [1, 1, 1, 1].map { $0 - 0.04 * CGFloat(abs(k)) }
+    return p
+}
+
+extension Renderer {
+    /// Little music notes floating up from the mascot.
+    static func drawNotes(_ c: CGContext, _ t: Double) {
+        for i in 0..<2 {
+            let k = fmod(t / 1.8 + Double(i) * 0.5, 1)
+            let a = CGFloat(k < 0.2 ? k / 0.2 : (k > 0.7 ? (1 - k) / 0.3 : 1))
+            let col = (i == 0 ? C2.gold : C2.blue).copy(alpha: a) ?? C2.gold
+            let x = 104 + CGFloat(i) * 14 + CGFloat(4 * sin(k * 6)), y = 10 - CGFloat(40 * k)
+            px(c, x, y + 8, 7, 6, col)          // note head
+            px(c, x + 5, y - 4, 2, 13, col)     // stem
+            px(c, x + 5, y - 4, 6, 3, col)      // flag
+        }
+    }
+
+    /// A tear rolling down from the right eye.
+    static func drawTear(_ c: CGContext, _ t: Double) {
+        let k = fmod(t, 2.4) / 2.4
+        guard k < 0.8 else { return }
+        let a = CGFloat(k < 0.6 ? 1 : (0.8 - k) / 0.2)
+        px(c, 84, 28 + CGFloat(22 * k), 5, 6, C2.drop.copy(alpha: a) ?? C2.drop)
+    }
+
+    /// Rain drops falling across the stage (behind the mascot).
+    static func drawRain(_ c: CGContext, _ t: Double) {
+        let col = C2.drop.copy(alpha: 0.6) ?? C2.drop
+        for i in 0..<14 {
+            let x = CGFloat(-30 + (i * 37) % 260)
+            let k = fmod(t * 1.4 + Double(i) * 0.37, 1)
+            px(c, x - CGFloat(6 * k), -40 + CGFloat(128 * k), 2, 7, col)
+        }
+    }
+
+    /// An umbrella held in the left hand, open over the head.
+    static func drawUmbrella(_ c: CGContext) {
+        let canopy = rgb(0x6FB7E8), stripe = rgb(0xF4F1EA), handle = rgb(0x5A4636)
+        px(c, 2, -24, 3, 50, handle)                       // shaft down to the left hand
+        px(c, 2, 26, 8, 3, handle)                         // hook
+        px(c, -28, -26, 64, 6, canopy)
+        px(c, -20, -32, 48, 6, canopy)
+        px(c, -8, -37, 24, 5, canopy)
+        px(c, 1, -41, 5, 4, handle)                        // tip
+        for x in [-22, -4, 14] as [CGFloat] { px(c, x, -26, 6, 6, stripe) }
+    }
+
+    /// Wardrobe pieces, drawn in body space (body x 11...96, y 0...60; eyes at y 12...23).
+    static func drawAccessory(_ c: CGContext, _ a: Accessory, _ p: Pose) {
+        let ex = p.eyeDX, ey = p.eyeDY
+        switch a {
+        case .cap:
+            px(c, 22, -13, 62, 13, rgb(0x3E6FB0))
+            px(c, 70, -4, 40, 5, rgb(0x2F558A))            // brim to the right
+            px(c, 48, -17, 10, 4, rgb(0x2F558A))           // button
+        case .beanie:
+            for (i, y) in [-16, -11, -6].enumerated() { px(c, 20, CGFloat(y), 68, 5, i % 2 == 0 ? C2.red : C2.white) }
+            px(c, 16, -2, 76, 5, C2.red)
+            px(c, 47, -23, 12, 8, C2.white)                // pompom
+        case .headphones:
+            px(c, 16, -10, 76, 5, rgb(0x3A3A3A))           // band
+            px(c, 12, -6, 5, 12, rgb(0x3A3A3A)); px(c, 91, -6, 5, 12, rgb(0x3A3A3A))
+            px(c, 5, 4, 12, 22, rgb(0x2A2A2A)); px(c, 91, 4, 12, 22, rgb(0x2A2A2A))
+            px(c, 7, 8, 4, 14, C2.pink); px(c, 97, 8, 4, 14, C2.pink)
+        case .flower:
+            px(c, 14, -12, 8, 6, C2.pink); px(c, 26, -12, 8, 6, C2.pink)
+            px(c, 20, -18, 8, 6, C2.pink); px(c, 20, -6, 8, 6, C2.pink)
+            px(c, 20, -12, 8, 6, C2.gold)
+            px(c, 30, -4, 6, 4, C2.green)
+        case .sunglasses:
+            let k = rgb(0x151515)
+            px(c, 15 + ex, 9 + ey, 22, 15, k); px(c, 71 + ex, 9 + ey, 22, 15, k)
+            px(c, 37 + ex, 12 + ey, 34, 3, k)              // bridge
+            px(c, 11, 11 + ey, 4, 3, k); px(c, 93, 11 + ey, 4, 3, k)   // arms
+            px(c, 18 + ex, 11 + ey, 5, 3, rgb(0x6A6A6A)); px(c, 74 + ex, 11 + ey, 5, 3, rgb(0x6A6A6A))  // shine
+        case .nerdGlasses:
+            let k = rgb(0x1E1E1E)
+            for x in [15, 71] as [CGFloat] {
+                px(c, x + ex, 7 + ey, 21, 3, k); px(c, x + ex, 26 + ey, 21, 3, k)
+                px(c, x + ex, 7 + ey, 3, 22, k); px(c, x + 18 + ex, 7 + ey, 3, 22, k)
+            }
+            px(c, 36 + ex, 14 + ey, 35, 3, k)
+        case .scarf:
+            px(c, 9, 46, 90, 10, C2.red)
+            for x in [20, 44, 68, 88] as [CGFloat] { px(c, x, 46, 6, 10, C2.white) }
+            px(c, 70, 56, 12, 18, C2.red)                   // the end hanging down
+            px(c, 70, 66, 12, 4, C2.white)
+        case .bowtie:
+            let b = rgb(0x7D4CA8)
+            px(c, 38, 44, 14, 14, b); px(c, 56, 44, 14, 14, b)
+            px(c, 50, 47, 8, 8, rgb(0x5E3585))
+        }
     }
 }

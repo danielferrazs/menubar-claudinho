@@ -2,7 +2,8 @@
 # Touchbar Claude hook: records what each Claude Code session is doing.
 # Usage (from Claude Code hooks): claudebar-hook.sh idle|working|waiting|done|end
 # Writes ~/.claude/claudebar/sessions/<session_id> as: state since workStart updated tool
-# Must stay silent on stdout (UserPromptSubmit output would be added to the prompt).
+# Must stay silent on stdout (UserPromptSubmit output would be added to the prompt), except for
+# the PermissionRequest decision JSON when you allow / deny on the Touch Bar.
 
 state="$1"
 dir="$HOME/.claude/claudebar/sessions"
@@ -44,8 +45,53 @@ if [ -n "$transcript" ] && [ "$state" != "end" ]; then
   printf '%s\n%s\n%s\n%s\n' "$transcript" "$cwd" "$app" "$chain" > "$meta/$sid"
 fi
 
+# What the current tool is working on (the command, file, search...), shown on the bar.
+# Line 1: tool name, line 2: one-line detail.
+base="$HOME/.claude/claudebar"
+act="$base/activity"
+fieldc() { v=$(field "$1"); case "$v" in *"Could not extract"*) v="" ;; esac; printf '%s' "$v"; }
+tool_detail() {
+  d=""
+  case "$tool" in
+    Bash) d=$(fieldc tool_input.command) ;;
+    Edit|MultiEdit|Write|Read) fp=$(fieldc tool_input.file_path); [ -n "$fp" ] && d=$(basename "$fp") ;;
+    NotebookEdit) fp=$(fieldc tool_input.notebook_path); [ -n "$fp" ] && d=$(basename "$fp") ;;
+    Grep|Glob) d=$(fieldc tool_input.pattern) ;;
+    WebFetch) d=$(fieldc tool_input.url | sed -E 's#^[A-Za-z]+://([^/]+).*#\1#') ;;
+    WebSearch) d=$(fieldc tool_input.query) ;;
+    Task|Agent) d=$(fieldc tool_input.description) ;;
+  esac
+  printf '%s' "$d" | tr '\n\t\r' '   ' | tr -d '\000-\037' | tr -s ' ' | cut -c1-200
+}
+event=$(fieldc hook_event_name)
+approve=""
+case "$event" in
+  PreToolUse)
+    mkdir -p "$act" 2>/dev/null
+    printf '%s\n%s\n' "$tool" "$(tool_detail)" > "$act/$sid.tmp" && mv -f "$act/$sid.tmp" "$act/$sid"
+    ;;
+  PostToolUseFailure)
+    # A failed tool call: the app shows a facepalm. First line of the error, e.g. "Exit code 1".
+    if [ "$(fieldc is_interrupt)" != "true" ]; then
+      mkdir -p "$base/errors" 2>/dev/null
+      msg=$(fieldc error | head -n 1 | tr -d '\000-\037' | cut -c1-120)
+      printf '%s\n%s\n' "$(date +%s)" "$msg" > "$base/errors/$sid.tmp" && mv -f "$base/errors/$sid.tmp" "$base/errors/$sid"
+    fi
+    ;;
+  PermissionRequest)
+    # Allow / deny from the Touch Bar: only when the app is running and the option is on.
+    if [ -f "$base/approve-on" ] && pgrep -x TouchbarClaude >/dev/null 2>&1; then
+      approve=1
+      mkdir -p "$base/requests" "$base/answers" 2>/dev/null
+      rm -f "$base/answers/$sid"
+      printf '%s\n%s\n%s\n' "$(date +%s)" "$tool" "$(tool_detail)" > "$base/requests/$sid.tmp" && mv -f "$base/requests/$sid.tmp" "$base/requests/$sid"
+    fi
+    ;;
+  UserPromptSubmit|Stop|SessionStart|SessionEnd) rm -f "$act/$sid" "$base/requests/$sid" ;;
+esac
+
 if [ "$state" = "end" ]; then
-  rm -f "$f" "$HOME/.claude/claudebar/meta/$sid"
+  rm -f "$f" "$HOME/.claude/claudebar/meta/$sid" "$act/$sid" "$base/errors/$sid" "$base/requests/$sid"
   exit 0
 fi
 
@@ -68,4 +114,19 @@ case "$state" in
 esac
 
 printf '%s %s %s %s %s\n' "$state" "$since" "$work" "$now" "$tool" > "$f.tmp" && mv -f "$f.tmp" "$f"
+
+# Permission request shown on the Touch Bar: wait up to 25 s for a tap there.
+# "allow" / "deny" answer for you; "dialog" (or no answer) leaves it to the normal prompt.
+if [ -n "$approve" ]; then
+  i=0; answer=""
+  while [ $i -lt 100 ]; do
+    if [ -f "$base/answers/$sid" ]; then answer=$(cat "$base/answers/$sid"); break; fi
+    sleep 0.25; i=$((i + 1))
+  done
+  rm -f "$base/requests/$sid" "$base/answers/$sid"
+  case "$answer" in
+    allow) printf '%s' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}' ;;
+    deny) printf '%s' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Negado pela Touch Bar"}}}' ;;
+  esac
+fi
 exit 0

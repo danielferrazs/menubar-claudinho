@@ -1,5 +1,6 @@
 import Cocoa
 import QuartzCore
+import ApplicationServices
 
 // MARK: - Private Touch Bar API (the same calls Pock / MTMR use to own the Touch Bar globally)
 
@@ -26,6 +27,14 @@ enum PrivateTouchBar {
     }
 
     static func present(_ bar: NSTouchBar, trayId: NSTouchBarItem.Identifier) {
+        showCloseBox(false)
+        // placement 1: take the whole Touch Bar, including the slot where the ✕ close box sits.
+        let full = NSSelectorFromString("presentSystemModalTouchBar:placement:systemTrayItemIdentifier:")
+        if let m = class_getClassMethod(NSTouchBar.self, full) {
+            typealias F = @convention(c) (AnyClass, Selector, NSTouchBar, Int, NSString) -> Void
+            unsafeBitCast(method_getImplementation(m), to: F.self)(NSTouchBar.self, full, bar, 1, trayId.rawValue as NSString)
+            return
+        }
         let sel = NSSelectorFromString("presentSystemModalTouchBar:systemTrayItemIdentifier:")
         guard let m = class_getClassMethod(NSTouchBar.self, sel) else { return }
         typealias F = @convention(c) (AnyClass, Selector, NSTouchBar, NSString) -> Void
@@ -54,13 +63,147 @@ final class StatusModel {
     private(set) var sessions: [Session] = []
     private var lastPoll = 0.0
     private var preview: (mood: Mood, until: Double)?
+    private var danceStart: Double?
+    private var danceStyle = 0, nextDanceStyle = 0
+    private var greeting: Holiday?          // shown while dancing instead of today's (menu preview)
+    var onAchievementCheck: (() -> Void)?
+
+    // Little surprises now and then while the Claudinho is idle.
+    private var nextSurprise = CACurrentMediaTime() + Double.random(in: 150 ... 420)
+
+    private func maybeSurprise(_ now: Double) {
+        guard now >= nextSurprise else { return }
+        nextSurprise = now + Double.random(in: 300 ... 900)
+        guard Settings.on(Settings.surprises), computeMood() == .idle, mood == .idle, preview == nil,
+              !isDancing, special == nil, showcase == nil,
+              now - animStart < 540,                                   // not while dozing
+              !(Settings.on(Settings.music) && MusicStore.shared.nowPlaying != nil) else { return }
+        let walkT = { (t: Double) in now - self.animStart + t }       // keep his idle stroll going
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "ach.surprises") + 1, forKey: "ach.surprises")
+        onAchievementCheck?()
+        switch Int.random(in: 0 ..< 10) {
+        case 0: startSpecial(.coffee, 7, "Pausa pro café ☕", "Ninguém é de ferro")
+        case 1: startSpecial(.lunch, 7, "Lanchinho 🍽️", "Bateu uma fominha")
+        case 2, 3: dance()
+        case 4:
+            let a = Accessory.allCases.randomElement()!
+            show(for: 9) { t in Scene(mood: .idle, t: walkT(t), title: "Desfile 👗", subtitle: "Provando: \(a.name.lowercased())", accessories: [a]) }
+        case 5:
+            let c: [(Costume, String)] = [(.party, "chapéu de festa"), (.santa, "gorro de Natal"), (.straw, "chapéu de palha"),
+                                          (.witch, "chapéu de bruxa"), (.crown, "coroa"), (.mask, "máscara"), (.bunny, "orelhinhas")]
+            let pick = c.randomElement()!
+            show(for: 9) { t in Scene(mood: .idle, t: walkT(t), title: "Fantasia surpresa 🎭", subtitle: "Hoje eu sou de \(pick.1)", costume: pick.0) }
+        case 6:
+            show(for: 7) { t in Scene(mood: .idle, t: t, title: "Cantarolando 🎶", subtitle: "Uma musiquinha na cabeça", music: true) }
+        case 7:
+            show(for: 7) { t in Scene(mood: .idle, t: walkT(t), title: "Vai que chove ☂️", subtitle: "Testando o guarda-chuva", rain: true) }
+        case 8: startSpecial(.facepalm, 3.2, "Ih…", "Lembrei de um bug 🤦")
+        default: startSpecial(.charge, 3.6, "Recarregando ⚡", "Energia nunca é demais")
+        }
+    }
+
+    /// A scene from the app window's gallery, shown on the bar for a few seconds.
+    private var showcase: (start: Double, until: Double, make: (Double) -> Scene)?
+    func show(for seconds: Double, _ make: @escaping (Double) -> Scene) {
+        let now = CACurrentMediaTime()
+        showcase = (now, now + seconds, make)
+    }
+
+    // Short scenes that take over the bar for a few seconds.
+    private var special: (kind: Special, start: Double, until: Double, title: String, subtitle: String, alert: Bool)?
+    private var breaksShown: [String: String] = [:]     // slot -> day it was shown
+    private var lastErrorSeen = Date().timeIntervalSince1970
+    private(set) var battery = Battery.read()
+    private var lastBatteryRead = 0.0
+
+    func startSpecial(_ kind: Special, _ duration: Double, _ title: String, _ subtitle: String, alert: Bool = false) {
+        let now = CACurrentMediaTime()
+        special = (kind, now, now + duration, title, subtitle, alert)
+    }
+
+    /// Coffee at 10:00 and 15:00, lunch at 12:00, once a day each (within half an hour of the time).
+    private func checkBreaks() {
+        guard Settings.on(Settings.breaks) else { return }
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let mins = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let today = UsageStats.dayKey(Date())
+        let slots: [(String, Int, Special, String, String)] = [
+            ("10", 600, .coffee, "Hora do café ☕", "Bora uma pausa?"),
+            ("12", 720, .lunch, "Hora do almoço 🍽️", "Saco vazio não para em pé"),
+            ("15", 900, .coffee, "Café da tarde ☕", "Um cafezinho pra recarregar"),
+        ]
+        for (id, at, kind, title, sub) in slots where mins >= at && mins < at + 30 && breaksShown[id] != today {
+            breaksShown[id] = today
+            startSpecial(kind, 8, title, sub)
+            return
+        }
+    }
+
+    private func checkBattery(_ now: Double) {
+        guard now - lastBatteryRead > 5 else { return }
+        lastBatteryRead = now
+        let prev = battery
+        battery = Battery.read()
+        if Settings.on(Settings.battery), let b = battery, let p = prev, b.plugged, !p.plugged {
+            startSpecial(.charge, 3.6, "Nham! ⚡", "Carregando: \(b.level)%")
+        }
+    }
+
+    private func checkErrors() {
+        guard let e = ToolErrors.newest(after: lastErrorSeen) else { return }
+        lastErrorSeen = e.at
+        guard Settings.on(Settings.errors), Date().timeIntervalSince1970 - e.at < 15 else { return }
+        startSpecial(.facepalm, 3.2, "Ops!", e.message.isEmpty ? "Um comando falhou" : "Falhou: \(Self.short(e.message, 50))", alert: true)
+    }
+    /// On special days the mascot dances on its own now and then: shortly after launch, then every 12-25 min.
+    private var nextAutoDance = CACurrentMediaTime() + 8
+    /// Per session: the tool in use and what it's working on (command, file, search...), from the hook.
+    private var activity: [String: (tool: String, detail: String)] = [:]
     var onMoodChange: ((Mood) -> Void)?
+
+    /// Easter egg: tap the mascot 5 times fast. Each call starts the next dance in turn.
+    func dance(greeting g: Holiday? = nil) {
+        greeting = g
+        var seen = Set((UserDefaults.standard.array(forKey: "ach.dances") as? [Int]) ?? [])
+        if seen.insert(nextDanceStyle).inserted {
+            UserDefaults.standard.set(Array(seen), forKey: "ach.dances")
+            onAchievementCheck?()
+        }
+        danceStyle = nextDanceStyle
+        nextDanceStyle = (nextDanceStyle + 1) % danceStyles
+        danceStart = CACurrentMediaTime()
+    }
+
+    var isDancing: Bool {
+        guard let d = danceStart else { return false }
+        return CACurrentMediaTime() - d < danceDuration
+    }
 
     func tick() {
         let now = CACurrentMediaTime()
         guard now - lastPoll >= 0.4 else { return }
         lastPoll = now
         sessions = Self.readSessions()
+        activity = Self.readActivity()
+        request = Settings.on(Settings.approve) ? Self.readRequest() : nil
+        if now >= nextAutoDance {
+            nextAutoDance = now + Double.random(in: 12 * 60 ... 25 * 60)
+            // Not while Claude is asking for permission: that one matters more.
+            if Settings.on(Settings.autoDance), Holiday.today() != nil, !isDancing, computeMood() != .waiting { dance() }
+        }
+        if let s = special, now >= s.until { special = nil }
+        if computeMood() != .waiting && !isDancing && special == nil { checkBreaks() }
+        checkBattery(now)
+        checkErrors()
+        maybeSurprise(now)
+        if MusicStore.shared.nowPlaying != nil, Settings.on(Settings.music), !UserDefaults.standard.bool(forKey: "ach.music") {
+            UserDefaults.standard.set(true, forKey: "ach.music")
+            onAchievementCheck?()
+        }
+        if working.count >= 3, !UserDefaults.standard.bool(forKey: "ach.multitask") {
+            UserDefaults.standard.set(true, forKey: "ach.multitask")
+            onAchievementCheck?()
+        }
         var m = computeMood()
         if let p = preview {
             if now < p.until { m = p.mood } else { preview = nil }
@@ -96,6 +239,70 @@ final class StatusModel {
             out.append(Session(id: f, state: parts[0], since: since, workStart: ws, updated: up, tool: parts.count > 4 ? parts[4] : ""))
         }
         return out
+    }
+
+    private static func readActivity() -> [String: (tool: String, detail: String)] {
+        let dir = Self.dir.deletingLastPathComponent().appendingPathComponent("activity")
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [:] }
+        var out: [String: (tool: String, detail: String)] = [:]
+        for f in files where !f.hasPrefix(".") && !f.hasSuffix(".tmp") {
+            guard let s = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8) else { continue }
+            let lines = s.components(separatedBy: "\n")
+            out[f] = (lines.first ?? "", lines.count > 1 ? lines[1] : "")
+        }
+        return out
+    }
+
+    // MARK: Permission requests (allow / deny on the Touch Bar)
+
+    struct Request { let session: String; let at: Double; let tool: String; let detail: String }
+    private(set) var request: Request?
+    private static let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar")
+
+    private static func readRequest() -> Request? {
+        let dir = base.appendingPathComponent("requests")
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+        let now = Date().timeIntervalSince1970
+        var oldest: Request?
+        for f in files where !f.hasPrefix(".") && !f.hasSuffix(".tmp") {
+            guard let s = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8) else { continue }
+            let l = s.components(separatedBy: "\n")
+            guard let at = Double(l.first ?? ""), now - at < 30 else { continue }   // the hook gives up after 25 s
+            let r = Request(session: f, at: at, tool: l.count > 1 ? l[1] : "", detail: l.count > 2 ? l[2] : "")
+            if oldest == nil || at < oldest!.at { oldest = r }
+        }
+        return oldest
+    }
+
+    /// "allow", "deny" or "dialog" (leave it to the normal prompt).
+    func answer(_ value: String) {
+        guard let r = request else { return }
+        let dir = Self.base.appendingPathComponent("answers")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? value.write(to: dir.appendingPathComponent(r.session), atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: Self.base.appendingPathComponent("requests/\(r.session)"))
+        request = nil
+        if value == "dialog" { activate(session: r.session) }
+    }
+
+    // MARK: One small mascot per session
+
+    /// Sessions active in the last 2 hours, with the mood each is in (shown when there are 2 or more).
+    var miniSessions: [(id: String, mood: Mood)] {
+        guard Settings.on(Settings.minis) else { return [] }
+        let now = Date().timeIntervalSince1970
+        let recent = sessions.filter { now - $0.updated < 2 * 3600 }.sorted { $0.id < $1.id }
+        guard recent.count >= 2 else { return [] }
+        return recent.map { s in
+            let m: Mood
+            switch s.state {
+            case "waiting": m = .waiting
+            case "working": m = now - s.updated < Self.staleWorking ? .working : .idle
+            case "done": m = now - s.since < Self.doneHold ? .done : .idle
+            default: m = .idle
+            }
+            return (s.id, m)
+        }
     }
 
     var working: [Session] {
@@ -152,9 +359,12 @@ final class StatusModel {
     // MARK: Jump to the session (tap)
 
     /// Brings the app running the focus session to the front (Terminal, iTerm, VS Code, Claude...).
-    func activateFocusApp() {
+    func activateFocusApp() { activate(session: focusSession?.id) }
+
+    /// Brings the app running the given session to the front.
+    func activate(session sid: String?) {
         var target: NSRunningApplication?
-        if let sid = focusSession?.id {
+        if let sid {
             let meta = Self.dir.deletingLastPathComponent().appendingPathComponent("meta/\(sid)")
             let lines = (try? String(contentsOf: meta, encoding: .utf8))?
                 .components(separatedBy: "\n") ?? []
@@ -168,7 +378,40 @@ final class StatusModel {
         if target == nil {   // no session info: fall back to the Claude desktop app if it's open
             target = NSRunningApplication.runningApplications(withBundleIdentifier: "com.anthropic.claudefordesktop").first
         }
-        target?.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+        guard let app = target else { return }
+        app.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+        Self.restoreIfMinimized(app)
+    }
+
+    /// Activating an app doesn't bring back a minimized window. If none of its windows are showing,
+    /// un-minimize the most recent one (Accessibility); without that permission, "reopen" the app
+    /// like clicking its Dock icon, which restores a window in most apps.
+    private static func restoreIfMinimized(_ app: NSRunningApplication) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if AXIsProcessTrusted() {
+                let ax = AXUIElementCreateApplication(app.processIdentifier)
+                var value: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &value) == .success,
+                      let windows = value as? [AXUIElement], !windows.isEmpty else { return reopen(app) }
+                func minimized(_ w: AXUIElement) -> Bool {
+                    var v: CFTypeRef?
+                    return AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &v) == .success && (v as? Bool) == true
+                }
+                guard windows.allSatisfy(minimized), let w = windows.first else { return }
+                AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+                AXUIElementPerformAction(w, kAXRaiseAction as CFString)
+                app.activate(options: [.activateIgnoringOtherApps])
+            } else {
+                reopen(app)
+            }
+        }
+    }
+
+    private static func reopen(_ app: NSRunningApplication) {
+        guard let url = app.bundleURL else { return }
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: cfg)
     }
 
     private static func guiApp(above pid: pid_t) -> NSRunningApplication? {
@@ -190,52 +433,142 @@ final class StatusModel {
 
     // MARK: Text for the bar
 
+    /// The current scene; while dancing, the normal status text stays (a holiday greeting on special days).
     func scene() -> Scene {
+        if let sc = showcase {
+            let now = CACurrentMediaTime()
+            if now < sc.until { return sc.make(now - sc.start) }
+            showcase = nil
+        }
+        var s = statusScene()
+        let nowT = CACurrentMediaTime()
+        if let h = Holiday.today() { s.costume = h.costume }
+        // Wardrobe, plus what the weather calls for in any empty slot.
+        var acc = Outfit.all
+        let w = Settings.on(Settings.weather) ? WeatherStore.shared.kind : nil
+        if w == .sun, !acc.contains(where: { $0.slot == .face }) { acc.append(.sunglasses) }
+        if w == .cold, !acc.contains(where: { $0.slot == .neck }) { acc.append(.scarf) }
+        s.accessories = acc
+        s.rain = w == .rain
+        if Settings.on(Settings.battery), let b = battery, b.level <= 15, !b.plugged { s.sweat = true }
+        if let sp = special, nowT < sp.until, danceStart == nil, mood != .waiting {
+            s.special = sp.kind
+            s.specialT = nowT - sp.start
+            s.title = sp.title
+            s.subtitle = sp.subtitle
+            s.alert = sp.alert
+            return s
+        }
+        if let d = danceStart {
+            let dt = CACurrentMediaTime() - d
+            if dt < danceDuration {
+                s.dance = dt
+                s.danceStyle = danceStyle
+                if let h = greeting ?? Holiday.today() { s.title = h.title; s.subtitle = h.subtitle }
+            } else {
+                danceStart = nil
+                greeting = nil
+            }
+        }
+        return s
+    }
+
+    private func statusScene() -> Scene {
         let t = CACurrentMediaTime() - animStart
         let now = Date().timeIntervalSince1970
         let isPreview = preview != nil
         switch mood {
         case .idle:
-            return Scene(mood: .idle, t: t, title: "Ready", subtitle: "Waiting for your prompt")
+            let hour = Calendar.current.component(.hour, from: Date())
+            let playing = Settings.on(Settings.music) && MusicStore.shared.nowPlaying != nil
+            if Settings.on(Settings.sleep), !isPreview, !playing, t > 600 || (hour < 6 && t > 60) {
+                return Scene(mood: .idle, t: t, title: "Dormindo", subtitle: "zzz… manda um prompt pra me acordar", sleeping: true)
+            }
+            let stats = StatsStore.shared.stats
+            if Settings.on(Settings.music), let song = MusicStore.shared.nowPlaying {
+                return Scene(mood: .idle, t: t, title: "Curtindo", subtitle: "♪ " + Self.short(song, 48), music: true)
+            }
+            if Settings.on(Settings.pet), StatsStore.shared.loaded, PetState.from(stats).sad {
+                return Scene(mood: .idle, t: t, title: "Com saudade", subtitle: "Tô com fome de prompt 🥺", sad: true)
+            }
+            var sub = "Esperando seu prompt"
+            if stats.streak >= 2 { sub += " · 🔥 \(stats.streak) dias" }
+            if Settings.on(Settings.weather), let temp = WeatherStore.shared.temperature { sub += " · \(WeatherStore.shared.emoji) \(temp)°" }
+            return Scene(mood: .idle, t: t, title: "Pronto", subtitle: sub)
         case .waiting:
+            if let r = request {
+                return Scene(mood: .waiting, t: t, title: "Permitir?", subtitle: Self.label(for: r.tool, detail: r.detail))
+            }
             let n = waiting.count
-            return Scene(mood: .waiting, t: t, title: "Needs you",
-                         subtitle: n > 1 ? "\(n) sessions are asking for permission" : "Claude is asking for permission")
+            return Scene(mood: .waiting, t: t, title: "Precisa de você",
+                         subtitle: n > 1 ? "\(n) sessões pedindo permissão" : "O Claude está pedindo permissão")
         case .working:
             let dots = String(repeating: ".", count: Int(t * 2.5) % 4)
             let w = working.sorted { $0.updated > $1.updated }
             var sub: String
             if let s = w.first, !isPreview {
-                sub = "\(Self.label(for: s.tool)) · \(Self.duration(now - s.workStart))"
-                if w.count > 1 { sub += " · \(w.count) sessions" }
+                let a = activity[s.id]
+                let detail = (a?.tool == s.tool) ? (a?.detail ?? "") : ""
+                sub = "\(Self.label(for: s.tool, detail: detail)) · \(Self.duration(now - s.workStart))"
+                if w.count > 1 { sub += " · \(w.count) sessões" }
             } else {
-                sub = "Editing files · \(Self.duration(t))"
+                sub = "$ npm test · \(Self.duration(t))"
             }
             // A new spinner verb every few seconds, starting somewhere different each prompt.
             let seed = Int(working.first?.workStart ?? 0) % SpinnerVerbs.all.count
             let verb = SpinnerVerbs.all[(seed + Int(t / 3.2) * 11) % SpinnerVerbs.all.count]  // 11 is coprime with the count, so every verb comes up
             return Scene(mood: .working, t: t, title: verb + dots, subtitle: sub)
         case .done:
-            var sub = "All finished"
-            if let s = done.max(by: { $0.since < $1.since }), !isPreview, s.workStart > 0, s.since > s.workStart {
-                sub = "Finished in \(Self.duration(s.since - s.workStart))"
+            var sub = "Tudo pronto"
+            if let s = done.max(by: { $0.since < $1.since }), !isPreview {
+                // A peek at Claude's answer; the time it took if there's no text to show.
+                if let reply = detailInfo().0?.lastText, let first = Self.firstSentence(reply) {
+                    sub = first
+                } else if s.workStart > 0, s.since > s.workStart {
+                    sub = "Terminou em \(Self.duration(s.since - s.workStart))"
+                }
             }
-            return Scene(mood: .done, t: t, title: "Done!", subtitle: sub)
+            return Scene(mood: .done, t: t, title: "Feito!", subtitle: sub)
         }
     }
 
-    static func label(for tool: String) -> String {
+    static func label(for tool: String, detail: String = "") -> String {
+        let d = short(detail, 46)
         switch tool {
-        case "": return "Thinking"
-        case "Bash", "BashOutput", "KillShell": return "Running a command"
-        case "Edit", "MultiEdit", "Write", "NotebookEdit": return "Editing files"
-        case "Read": return "Reading files"
-        case "Grep", "Glob", "LS": return "Searching the code"
-        case "WebFetch", "WebSearch": return "Browsing the web"
-        case "Task", "Agent": return "Running a subagent"
-        case "TodoWrite": return "Planning"
-        default: return tool.hasPrefix("mcp__") ? "Using a tool" : tool
+        case "": return "Pensando"
+        case "Bash": return d.isEmpty ? "Rodando um comando" : "$ " + d
+        case "BashOutput", "KillShell": return "Rodando um comando"
+        case "Edit", "MultiEdit", "Write", "NotebookEdit": return d.isEmpty ? "Editando arquivos" : "Editando " + d
+        case "Read": return d.isEmpty ? "Lendo arquivos" : "Lendo " + d
+        case "Grep", "Glob", "LS": return d.isEmpty ? "Buscando no código" : "Buscando “\(d)”"
+        case "WebFetch": return d.isEmpty ? "Navegando na web" : "Abrindo " + d
+        case "WebSearch": return d.isEmpty ? "Pesquisando na web" : "Pesquisando “\(d)”"
+        case "Task", "Agent": return d.isEmpty ? "Rodando um subagente" : "Subagente: " + d
+        case "TodoWrite": return "Planejando"
+        default: return tool.hasPrefix("mcp__") ? "Usando uma ferramenta" : tool
         }
+    }
+
+    static func short(_ s: String, _ n: Int) -> String { s.count > n ? String(s.prefix(n - 1)) + "…" : s }
+
+    /// First sentence of a reply, without markdown, short enough for the bar.
+    static func firstSentence(_ text: String) -> String? {
+        // First line of prose: skip code blocks, headings and table rows.
+        var inCode = false, line = ""
+        for raw in text.components(separatedBy: "\n") {
+            let l = raw.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("```") { inCode.toggle(); continue }
+            if inCode || l.isEmpty || l.hasPrefix("#") || l.hasPrefix("|") { continue }
+            line = l
+            break
+        }
+        for junk in ["**", "__", "`", "#"] { line = line.replacingOccurrences(of: junk, with: "") }
+        while let f = line.first, "-*>• ".contains(f) { line.removeFirst() }
+        // Markdown links: keep the text, drop the URL.
+        line = line.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        if let r = line.range(of: #"[.!?](\s|$)"#, options: .regularExpression) { line = String(line[..<r.lowerBound]) + String(line[r.lowerBound]) }
+        line = line.trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? nil : short(line, 70)
     }
 
     static func duration(_ s: Double) -> String {
@@ -249,13 +582,12 @@ final class StatusModel {
 // MARK: - Spinner verbs (the playful words Claude Code shows while it works)
 
 enum SpinnerVerbs {
-    // Only words of similar width (about 65-86 pt at the title font), so the subtitle column
-    // stays tight: no gap left by one very long word, no tiny ones that look lost.
+    // Words of similar width, so the subtitle column stays tight (it sits after the widest one).
     static let all = [
-        "Forging", "Herding", "Stewing", "Brewing", "Ideating", "Crafting", "Honking",
-        "Hustling", "Whirring", "Thinking", "Clauding", "Doodling", "Noodling", "Hatching",
-        "Finagling", "Churning", "Shucking", "Puttering", "Tinkering", "Moseying", "Conjuring",
-        "Mustering", "Wrangling", "Pondering", "Crunching", "Cogitating", "Marinating", "Simmering",
+        "Forjando", "Matutando", "Cozinhando", "Tramando", "Rabiscando", "Maquinando", "Bolando",
+        "Garimpando", "Lapidando", "Ruminando", "Tricotando", "Cogitando", "Claudeando", "Fuçando",
+        "Esculpindo", "Ponderando", "Burilando", "Martelando", "Costurando", "Pensando", "Marinando",
+        "Remexendo", "Fermentando", "Arquitetando", "Destrinchando", "Engenhando", "Peneirando", "Moldando",
     ]
 }
 
@@ -267,6 +599,15 @@ final class MascotView: NSView {
     var onTap: (() -> Void)?
     var onLongPress: (() -> Void)?
     private var swallowTap = false
+    /// Width the full bar needs to show all of its text.
+    func neededWidth() -> CGFloat {
+        if showingDetails {
+            let (d, l) = model.detailInfo()
+            return DetailsRenderer.neededWidth(details: d, limits: l)
+        }
+        return Renderer.neededWidth(model.scene()) + minisWidth
+    }
+
     /// Full bar only: show model / context / usage instead of the status text.
     var detailsUntil: Double = 0
     var showingDetails: Bool { !compact && CACurrentMediaTime() < detailsUntil }
@@ -277,7 +618,7 @@ final class MascotView: NSView {
         self.compact = compact
         super.init(frame: NSRect(x: 0, y: 0, width: compact ? 46 : MascotView.fullWidth, height: 30))
         wantsLayer = true
-        let tap = NSClickGestureRecognizer(target: self, action: #selector(tapped))
+        let tap = NSClickGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.allowedTouchTypes = .direct
         addGestureRecognizer(tap)
         let hold = NSPressGestureRecognizer(target: self, action: #selector(held(_:)))
@@ -287,13 +628,44 @@ final class MascotView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    static let fullWidth: CGFloat = 540
+    /// What is left of the 940 pt the Touch Bar gives the app once the system-size controls are in.
+    static let fullWidth: CGFloat = 300   // starting size; BarView sizes it to its text
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: compact ? 46 : Self.fullWidth, height: 30) }
 
-    @objc private func tapped() {
+    var onTapSession: ((String) -> Void)?
+    static let miniWidth: CGFloat = 40
+    private var minisWidth: CGFloat { compact ? 0 : CGFloat(model.miniSessions.count) * Self.miniWidth }
+
+    @objc private func tapped(_ g: NSClickGestureRecognizer) {
         if swallowTap { swallowTap = false; return }   // the finger-up that ended a long press
+        let minis = compact ? [] : model.miniSessions
+        let x = g.location(in: self).x, x0 = bounds.width - minisWidth
+        if !minis.isEmpty, x >= x0 {
+            let i = min(minis.count - 1, Int((x - x0) / Self.miniWidth))
+            onTapSession?(minis[i].id)
+            return
+        }
         onTap?()
+    }
+
+    /// Small mascots at the right end, one per session, each in its own mood. The one the
+    /// text is about gets a little underline. Tap one to jump to that session.
+    private func drawMinis(_ c: CGContext) {
+        let minis = model.miniSessions
+        guard !minis.isEmpty else { return }
+        let x0 = bounds.width - minisWidth
+        let t = CACurrentMediaTime()
+        let focus = model.focusSession?.id
+        for (i, m) in minis.enumerated() {
+            let r = NSRect(x: x0 + CGFloat(i) * Self.miniWidth, y: 2, width: Self.miniWidth, height: bounds.height - 6)
+            let seed = Double(abs(m.id.hashValue % 1000)) / 100        // so they don't all move in sync
+            Renderer.draw(c, bounds: r.insetBy(dx: 4, dy: 0), scene: Scene(mood: m.mood, t: t + seed, title: "", subtitle: ""), compact: true)
+            if m.id == focus {
+                c.setFillColor(CGColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1))
+                c.fill(CGRect(x: r.minX + 12, y: bounds.height - 2.5, width: r.width - 24, height: 2))
+            }
+        }
     }
 
     @objc private func held(_ g: NSPressGestureRecognizer) {
@@ -310,8 +682,86 @@ final class MascotView: NSView {
             let (d, l) = model.detailInfo()
             DetailsRenderer.draw(c, bounds: bounds, details: d, limits: l)
         } else {
-            Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: compact)
+            let main = NSRect(x: 0, y: 0, width: bounds.width - minisWidth, height: bounds.height)
+            Renderer.draw(c, bounds: main, scene: model.scene(), compact: compact)
+            if !compact, Settings.on(Settings.usageBar), let pct = model.detailInfo().1?.fiveHour { drawUsageBar(c, pct / 100, maxX: main.maxX) }
+            if !compact { drawMinis(c) }
         }
+    }
+
+    /// A thin bar along the bottom of the text: how much of the 5-hour plan limit is used.
+    private func drawUsageBar(_ c: CGContext, _ pct: Double, maxX: CGFloat) {
+        let x0 = Renderer.textX(height: bounds.height), w = maxX - x0 - 8
+        guard w > 20 else { return }
+        let y = bounds.height - 2.5
+        c.setFillColor(CGColor(gray: 1, alpha: 0.12))
+        c.fill(CGRect(x: x0, y: y, width: w, height: 1.5))
+        let p = min(1, max(0, pct))
+        let col: CGColor = p < 0.6 ? CGColor(srgbRed: 0.55, green: 0.82, blue: 0.49, alpha: 0.9)
+            : p < 0.85 ? CGColor(srgbRed: 0.95, green: 0.76, blue: 0.31, alpha: 0.9)
+            : CGColor(srgbRed: 0.91, green: 0.40, blue: 0.36, alpha: 0.9)
+        c.setFillColor(col)
+        c.fill(CGRect(x: x0, y: y, width: max(1.5, w * CGFloat(p)), height: 1.5))
+    }
+}
+
+/// The whole app area: the mascot on the left gets as much room as its text needs, and the
+/// buttons on the right shrink (down to minButton) or grow (up to the system size) to fill the rest.
+final class BarView: NSView {
+    static let width: CGFloat = 994   // presented full-width, this Touch Bar is 1004 pt
+    static let gap: CGFloat = 8
+    let mascot: MascotView
+    let controls: ControlsView
+    let approval: ApprovalView
+    private var mascotWidth: CGFloat = -1
+    private var asking = false
+
+    init(mascot: MascotView, controls: ControlsView, approval: ApprovalView) {
+        self.mascot = mascot
+        self.controls = controls
+        self.approval = approval
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 30))
+        addSubview(mascot)
+        addSubview(controls)
+        addSubview(approval)
+        approval.isHidden = true
+        widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+        update()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var intrinsicContentSize: NSSize { NSSize(width: Self.width, height: 30) }
+
+    func update() {
+        // A permission request: Permitir / Negar / Ver take the place of the system controls.
+        let ask = mascot.model.request != nil
+        if ask != asking {
+            asking = ask
+            approval.isHidden = !ask
+            controls.isHidden = ask
+            mascotWidth = -1
+        }
+        if ask {
+            let aw = ApprovalView.width
+            let mw = Self.width - aw - Self.gap
+            guard mw != mascotWidth else { return }
+            mascotWidth = mw
+            mascot.frame = NSRect(x: 0, y: 0, width: mw, height: 30)
+            approval.frame = NSRect(x: Self.width - aw, y: 0, width: aw, height: 30)
+            return
+        }
+        // Round up to steps of 24 pt so the buttons don't twitch as a timer ticks over.
+        let need = ceil(mascot.neededWidth() / 24) * 24
+        let maxMascot = Self.width - ControlsView.width(forButton: ControlsView.minButton) - Self.gap
+        let m = min(max(need, 150), maxMascot)
+        let b = min(ControlsView.maxButton, max(ControlsView.minButton,
+                    floor((Self.width - m - Self.gap - ControlsView.gaps) / 8)))
+        controls.setButtonWidth(b)
+        let cw = ControlsView.width(forButton: b)
+        let mw = Self.width - cw - Self.gap   // any spare room goes to the mascot
+        guard mw != mascotWidth else { return }
+        mascotWidth = mw
+        mascot.frame = NSRect(x: 0, y: 0, width: mw, height: 30)
+        controls.frame = NSRect(x: Self.width - cw, y: 0, width: cw, height: 30)
     }
 }
 
@@ -321,10 +771,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     let model = StatusModel()
     let trayId = NSTouchBarItem.Identifier("com.touchbarclaude.tray")
     let mainId = NSTouchBarItem.Identifier("com.touchbarclaude.main")
+    var controlsView: ControlsView!
+    var barView: BarView!
+    var windowController: AppWindowController!
+
+    @objc func openWindow() { windowController.show() }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openWindow()
+        return false
+    }
     var bar: NSTouchBar!
     var trayView: MascotView!
     var fullView: MascotView!
     var statusItem: NSStatusItem!
+    var menuBar: MenuBarController!
     var timer: Timer?
     let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
@@ -334,7 +795,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         get { UserDefaults.standard.object(forKey: "keepShowing") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "keepShowing") }
     }
-    let keepItem = NSMenuItem(title: "Keep on Touch Bar", action: nil, keyEquivalent: "")
+    let keepItem = NSMenuItem(title: "Manter na Touch Bar", action: nil, keyEquivalent: "")
+    let nextHolidayItem = NSMenuItem(title: "Próxima data especial", action: nil, keyEquivalent: "")
     /// While any screenshot UI is on screen (⌘⇧3 thumbnail, ⌘⇧4 crosshair, ⌘⇧5 toolbar, ⌘⇧6),
     /// the bar steps aside so the Touch Bar shows the screenshot controls (Cancel, Options...).
     private var steppedAside = false
@@ -377,7 +839,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             .map { NSAttributedString(string: $0 + "...", attributes: [.font: titleFont]).size().width }
             .max() ?? 82
         fullView = MascotView(model: model, compact: false)
-        fullView.widthAnchor.constraint(equalToConstant: MascotView.fullWidth).isActive = true
         trayView = MascotView(model: model, compact: true)
         trayView.widthAnchor.constraint(equalToConstant: 46).isActive = true
         // Tap: jump to the app running Claude. Long-press: model / context / usage details.
@@ -386,11 +847,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             self?.showBar()
             self?.fullView.detailsUntil = CACurrentMediaTime() + 15
         }
-        fullView.onTap = { [weak self] in self?.model.activateFocusApp() }
+        fullView.onTap = { [weak self] in self?.handleTap() }
         fullView.onLongPress = { [weak self] in self?.fullView.toggleDetails() }
 
         bar = NSTouchBar()
         bar.delegate = self
+        controlsView = ControlsView()
+        let approval = ApprovalView { [weak self] v in self?.model.answer(v) }
+        barView = BarView(mascot: fullView, controls: controlsView, approval: approval)
+        fullView.onTapSession = { [weak self] id in self?.model.activate(session: id) }
+        Self.syncApproveFlag()
         bar.defaultItemIdentifiers = [mainId]
 
         let tray = NSCustomTouchBarItem(identifier: trayId)
@@ -400,6 +866,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         PrivateTouchBar.showCloseBox(false)   // no ✕: hide the bar from the menu bar icon instead
 
         setupMenuBar()
+        SystemControls.requestAccessIfNeeded()
+
+        AppWindowController.followTheme()
+        windowController = AppWindowController(model: model, actions: WindowActions(
+            dance: { [weak self] in self?.showBar(); self?.model.dance() },
+            previewHoliday: { [weak self] in self?.previewNextHoliday() },
+            preview: { [weak self] k in
+                self?.showBar()
+                switch k {
+                case .coffee: self?.model.startSpecial(.coffee, 8, "Hora do café ☕", "Bora uma pausa?")
+                case .lunch: self?.model.startSpecial(.lunch, 8, "Hora do almoço 🍽️", "Saco vazio não para em pé")
+                case .charge: self?.model.startSpecial(.charge, 3.6, "Nham! ⚡", "Carregando")
+                case .facepalm: self?.model.startSpecial(.facepalm, 3.2, "Ops!", "Falhou: Exit code 1", alert: true)
+                }
+            },
+            approveChanged: { Self.syncApproveFlag() },
+            play: { [weak self] item in
+                self?.showBar()
+                // Long enough to see the whole thing (at least 6 s, at most 12 s).
+                self?.model.show(for: min(12, max(6, item.loop))) { t in item.make(t.truncatingRemainder(dividingBy: item.loop)) }
+            }))
+
+        StatsStore.shared.onUpdate = { [weak self] s in self?.checkAchievements(s) }
+        model.onAchievementCheck = { [weak self] in self?.checkAchievements(StatsStore.shared.stats) }
+        StatsStore.shared.start()
+        WeatherStore.shared.start()
+        MusicStore.shared.start()
 
         model.onMoodChange = { [weak self] m in
             guard let self, !self.steppedAside else { return }
@@ -415,8 +908,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     private func frame() {
         model.tick()
         checkScreenshot()
+        barView.update()
         fullView.needsDisplay = true
         trayView.needsDisplay = true
+    }
+
+    // One tap jumps to the session; 5 fast taps start the dance. A tap waits a moment to see
+    // whether more are coming, so a quick run of taps doesn't also switch apps.
+    private var tapCount = 0
+    private var pendingTap: DispatchWorkItem?
+
+    private func handleTap() {
+        pendingTap?.cancel()
+        if model.isDancing {          // already dancing: every tap switches to the next dance
+            tapCount = 0
+            model.dance()
+            return
+        }
+        tapCount += 1
+        if tapCount >= 5 {
+            tapCount = 0
+            model.dance()
+            return
+        }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if self.tapCount == 1 { self.model.activateFocusApp() }
+            self.tapCount = 0
+        }
+        pendingTap = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
+    }
+
+    /// New achievements: the mascot dances and shows it, one at a time.
+    private func checkAchievements(_ s: UsageStats) {
+        guard StatsStore.shared.loaded else { return }
+        if Holiday.isMyBirthday(), s.promptsToday > 0 { UserDefaults.standard.set(true, forKey: "ach.birthday") }
+        // Level up: dance and show it (the first time just remembers the level).
+        let level = Progression.level(Progression.xp(s))
+        let last = UserDefaults.standard.integer(forKey: "pet.level")
+        UserDefaults.standard.set(level, forKey: "pet.level")
+        if last > 0, level > last {
+            showBar()
+            model.dance(greeting: Holiday(title: "Subiu de nível! ⭐", subtitle: "Nível \(level) · \(Progression.title(level))"))
+        }
+        for (i, a) in Achievements.evaluate(s).enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 9 + (level > last && last > 0 ? 9 : 0)) { [weak self] in
+                self?.showBar()
+                self?.model.dance(greeting: Holiday(title: "Conquista! \(a.emoji) \(a.title)", subtitle: a.detail))
+            }
+        }
+        NotificationCenter.default.post(name: .statsChanged, object: nil)
+    }
+
+    /// The hook only waits for the Touch Bar when this file exists (option on, app running).
+    static func syncApproveFlag() {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/approve-on")
+        if Settings.on(Settings.approve) {
+            FileManager.default.createFile(atPath: url.path, contents: Data())
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    func applicationWillTerminate(_ n: Notification) {
+        try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/approve-on"))
     }
 
     @objc func showBar() { PrivateTouchBar.present(bar, trayId: trayId) }
@@ -429,9 +985,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     }
 
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier id: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
-        guard id == mainId else { return nil }
         let item = NSCustomTouchBarItem(identifier: id)
-        item.view = fullView
+        switch id {
+        case mainId: item.view = barView
+        default: return nil
+        }
         return item
     }
 
@@ -445,37 +1003,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         statusLine.isEnabled = false
         menu.addItem(statusLine)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Show on Touch Bar", action: #selector(showBar), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Hide from Touch Bar", action: #selector(hideBar), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Abrir Touchbar Claude…", action: #selector(openWindow), keyEquivalent: "o").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Mostrar na Touch Bar", action: #selector(showBar), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Esconder da Touch Bar", action: #selector(hideBar), keyEquivalent: "").target = self
         keepItem.action = #selector(toggleKeep(_:))
         keepItem.target = self
         keepItem.state = keepShowing ? .on : .off
         menu.addItem(keepItem)
-        let auto = menu.addItem(withTitle: "Pop up when status changes", action: #selector(toggleAuto(_:)), keyEquivalent: "")
+        let auto = menu.addItem(withTitle: "Aparecer quando o status mudar", action: #selector(toggleAuto(_:)), keyEquivalent: "")
         auto.target = self
         auto.state = autoShow ? .on : .off
         menu.addItem(.separator())
         let previewMenu = NSMenu()
-        for (title, m) in [("Idle", Mood.idle), ("Building", .working), ("Needs you", .waiting), ("Done + flag", .done)] {
+        for (title, m) in [("Pronto", Mood.idle), ("Trabalhando", .working), ("Precisa de você", .waiting), ("Feito + bandeira", .done)] {
             let it = previewMenu.addItem(withTitle: title, action: #selector(preview(_:)), keyEquivalent: "")
             it.target = self
             it.representedObject = m.rawValue
         }
-        let p = menu.addItem(withTitle: "Preview animation", action: nil, keyEquivalent: "")
+        let danceItem = previewMenu.addItem(withTitle: "Dancinha 🕺", action: #selector(previewDance), keyEquivalent: "")
+        danceItem.target = self
+        nextHolidayItem.action = #selector(previewNextHoliday)
+        nextHolidayItem.target = self
+        previewMenu.addItem(nextHolidayItem)
+        let p = menu.addItem(withTitle: "Prévia da animação", action: nil, keyEquivalent: "")
         menu.setSubmenu(previewMenu, for: p)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Touchbar Claude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        statusItem.menu = menu
+        menu.addItem(withTitle: "Editar aniversários…", action: #selector(editBirthdays), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Sair do Touchbar Claude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // Left click: the pocket Touch Bar; right click: this menu. The icon is the live Claudinho.
+        menuBar = MenuBarController(item: statusItem, menu: menu, model: model,
+                                    answer: { [weak self] v in self?.model.answer(v) },
+                                    openApp: { [weak self] in self?.openWindow() })
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         let s = model.scene()
         statusLine.title = "\(s.title.trimmingCharacters(in: CharacterSet(charactersIn: "."))) — \(s.subtitle)"
+        keepItem.state = keepShowing ? .on : .off
+        if let n = Holiday.next() {
+            let f = DateFormatter()
+            f.dateFormat = "dd/MM"
+            nextHolidayItem.title = "Próxima data: \(n.holiday.title) (\(f.string(from: n.date)))"
+        }
     }
 
     @objc private func toggleAuto(_ sender: NSMenuItem) {
         autoShow.toggle()
         sender.state = autoShow ? .on : .off
+    }
+
+    @objc func previewNextHoliday() {
+        showBar()
+        model.dance(greeting: Holiday.next()?.holiday)
+    }
+
+    @objc private func editBirthdays() {
+        let url = Holiday.birthdaysFile
+        if !FileManager.default.fileExists(atPath: url.path) {
+            let header = "# Aniversários do Touchbar Claude\n# Um por linha:  DD/MM Nome, parentesco\n# Use \"eu\" como nome para o seu aniversário.\n\n"
+            try? header.write(to: url, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
+                                configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @objc private func previewDance() {
+        showBar()
+        model.dance()
     }
 
     @objc private func preview(_ sender: NSMenuItem) {
