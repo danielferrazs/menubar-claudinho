@@ -64,7 +64,7 @@ Liga e desliga em **Ajustes ▸ Touch Bar ▸ Mostrar na Touch Bar**.
 | **Permitir / Negar / Ver** | Responda pedidos de permissão direto na Touch Bar |
 | **Controles do sistema** | Brilho, mídia (⏮ ⏯ ⏭) e volume (🔇 🔉 🔊), com repetição ao segurar e o aviso nativo do macOS na tela |
 | **Botões dinâmicos** | Os botões encolhem ou crescem para o texto do Claudinho caber sempre inteiro |
-| **Um Claudinho por sessão** | Com 2+ sessões abertas, cada uma ganha um bonequinho; toque para ir até ela |
+| **Um Claudinho por sessão** | Com 2+ sessões em ação, cada uma ganha um bonequinho; toque para ir até ela |
 | **Barrinha de uso** | Linha fina com o uso do limite de 5 horas do plano |
 | **Detalhes** | Segure o Claudinho: modelo, contexto, uso do plano e sessão |
 
