@@ -287,22 +287,20 @@ final class StatusModel {
 
     // MARK: One small mascot per session
 
-    /// Sessions active in the last 2 hours, with the mood each is in (shown when there are 2 or more).
+    /// Sessions doing something right now (working, asking for permission, or just finished),
+    /// with the mood each is in. Shown only when 2 or more are active: idle sessions don't count.
     var miniSessions: [(id: String, mood: Mood)] {
         guard Settings.on(Settings.minis) else { return [] }
         let now = Date().timeIntervalSince1970
-        let recent = sessions.filter { now - $0.updated < 2 * 3600 }.sorted { $0.id < $1.id }
-        guard recent.count >= 2 else { return [] }
-        return recent.map { s in
-            let m: Mood
+        let active: [(id: String, mood: Mood)] = sessions.sorted { $0.id < $1.id }.compactMap { s in
             switch s.state {
-            case "waiting": m = .waiting
-            case "working": m = now - s.updated < Self.staleWorking ? .working : .idle
-            case "done": m = now - s.since < Self.doneHold ? .done : .idle
-            default: m = .idle
+            case "waiting": return (s.id, .waiting)
+            case "working" where now - s.updated < Self.staleWorking: return (s.id, .working)
+            case "done" where now - s.since < Self.doneHold: return (s.id, .done)
+            default: return nil
             }
-            return (s.id, m)
         }
+        return active.count >= 2 ? active : []
     }
 
     var working: [Session] {

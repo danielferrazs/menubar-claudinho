@@ -868,7 +868,7 @@ struct SettingsView: View {
                         Text("Touch Bar").font(.serif(17, .medium)).padding(.bottom, 4)
                         SettingRow(Settings.touchBar, "Mostrar na Touch Bar", "O Claudinho ocupa a Touch Bar, com brilho, mídia e volume ao lado.") { actions.touchBarChanged() }
                         SettingRow(Settings.keepShowing, "Manter na Touch Bar", "Volta sempre que o status muda, mesmo depois de esconder.")
-                        SettingRow(Settings.minis, "Um Claudinho por sessão", "Com 2 ou mais sessões abertas, cada uma ganha um bonequinho. Toque para ir até ela.")
+                        SettingRow(Settings.minis, "Um Claudinho por sessão", "Com 2 ou mais sessões em ação (trabalhando, pedindo permissão ou recém-terminadas), cada uma ganha um bonequinho. Toque para ir até ela.")
                         SettingRow(Settings.usageBar, "Barrinha de uso do plano", "Linha fina embaixo do texto com o uso do limite de 5 horas.")
                     }
                 }
