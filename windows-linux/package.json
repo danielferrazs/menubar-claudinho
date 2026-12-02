@@ -2,7 +2,8 @@
   "name": "claudinho",
   "private": true,
   "version": "0.1.0",
-  "description": "Claudinho para Windows e Linux (Tauri)",
+  "description": "Claudinho for Windows and Linux (Tauri)",
+  "license": "MIT",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",

@@ -1,5 +1,6 @@
 //! XP, níveis, o lado Tamagotchi e o guarda-roupa (porte de Pet.swift).
 
+use crate::lang::t;
 use crate::stats::UsageStats;
 use chrono::NaiveDate;
 use std::collections::BTreeMap;
@@ -20,12 +21,12 @@ pub fn start_of(level: i64) -> i64 {
 
 pub fn title(level: i64) -> &'static str {
     match level {
-        ..=2 => "Novato",
-        3..=4 => "Aprendiz",
-        5..=7 => "Parceiro",
-        8..=11 => "Veterano",
-        12..=19 => "Mestre",
-        _ => "Lenda",
+        ..=2 => t("Novato", "Rookie"),
+        3..=4 => t("Aprendiz", "Apprentice"),
+        5..=7 => t("Parceiro", "Partner"),
+        8..=11 => t("Veterano", "Veteran"),
+        12..=19 => t("Mestre", "Master"),
+        _ => t("Lenda", "Legend"),
     }
 }
 
@@ -49,13 +50,13 @@ impl PetState {
 
     pub fn label(&self) -> &'static str {
         if self.energy < 25.0 {
-            "Com saudade… tô com fome de prompt 🥺"
+            t("Com saudade… tô com fome de prompt 🥺", "Missing you… I'm hungry for prompts 🥺")
         } else if self.happiness > 75.0 {
-            "Feliz da vida 😄"
+            t("Feliz da vida 😄", "Happy as can be 😄")
         } else if self.energy < 50.0 {
-            "Um pouco cansado"
+            t("Um pouco cansado", "A little tired")
         } else {
-            "De boa"
+            t("De boa", "Chilling")
         }
     }
 
@@ -75,20 +76,25 @@ pub const SLOTS: [&str; 3] = ["head", "face", "neck"];
 
 pub struct Accessory {
     pub id: &'static str,
-    pub name: &'static str,
     pub slot: &'static str,
-    pub hint: &'static str,
+    /// (português, English)
+    names: (&'static str, &'static str),
+    hints: (&'static str, &'static str),
+}
+
+const fn acc(id: &'static str, slot: &'static str, names: (&'static str, &'static str), hints: (&'static str, &'static str)) -> Accessory {
+    Accessory { id, slot, names, hints }
 }
 
 pub const ACCESSORIES: [Accessory; 8] = [
-    Accessory { id: "cap", name: "Boné", slot: "head", hint: "Nível 2" },
-    Accessory { id: "beanie", name: "Gorro de lã", slot: "head", hint: "Conquista “Esquentando”" },
-    Accessory { id: "headphones", name: "Fone de ouvido", slot: "head", hint: "Nível 5" },
-    Accessory { id: "flower", name: "Florzinha", slot: "head", hint: "Nível 10" },
-    Accessory { id: "sunglasses", name: "Óculos escuros", slot: "face", hint: "Nível 3" },
-    Accessory { id: "nerdGlasses", name: "Óculos de nerd", slot: "face", hint: "Conquista “Mão na massa”" },
-    Accessory { id: "scarf", name: "Cachecol", slot: "neck", hint: "Nível 4" },
-    Accessory { id: "bowtie", name: "Gravata-borboleta", slot: "neck", hint: "Conquista “Papo bom”" },
+    acc("cap", "head", ("Boné", "Cap"), ("Nível 2", "Level 2")),
+    acc("beanie", "head", ("Gorro de lã", "Beanie"), ("Conquista “Esquentando”", "Achievement “Warming up”")),
+    acc("headphones", "head", ("Fone de ouvido", "Headphones"), ("Nível 5", "Level 5")),
+    acc("flower", "head", ("Florzinha", "Little flower"), ("Nível 10", "Level 10")),
+    acc("sunglasses", "face", ("Óculos escuros", "Sunglasses"), ("Nível 3", "Level 3")),
+    acc("nerdGlasses", "face", ("Óculos de nerd", "Nerd glasses"), ("Conquista “Mão na massa”", "Achievement “Hands-on”")),
+    acc("scarf", "neck", ("Cachecol", "Scarf"), ("Nível 4", "Level 4")),
+    acc("bowtie", "neck", ("Gravata-borboleta", "Bow tie"), ("Conquista “Papo bom”", "Achievement “Good chat”")),
 ];
 
 pub fn accessory(id: &str) -> Option<&'static Accessory> {
@@ -96,6 +102,12 @@ pub fn accessory(id: &str) -> Option<&'static Accessory> {
 }
 
 impl Accessory {
+    pub fn name(&self) -> &'static str {
+        t(self.names.0, self.names.1)
+    }
+    pub fn hint(&self) -> &'static str {
+        t(self.hints.0, self.hints.1)
+    }
     pub fn unlocked(&self, level: i64, unlocked: &BTreeMap<String, f64>) -> bool {
         match self.id {
             "cap" => level >= 2,
@@ -158,6 +170,10 @@ mod tests {
         assert_eq!(p.label(), "De boa");
         let s = UsageStats { last_prompt: Some(now - 30.0 * 3600.0), ..Default::default() };
         assert_eq!(PetState::from(&s, now, today).label(), "Com saudade… tô com fome de prompt 🥺");
+        crate::lang::test_set(false, "US");
+        assert_eq!(PetState::from(&s, now, today).label(), "Missing you… I'm hungry for prompts 🥺");
+        assert_eq!(title(20), "Legend");
+        assert_eq!(accessory("bowtie").unwrap().name(), "Bow tie");
     }
 
     #[test]

@@ -24,6 +24,42 @@ enum Settings {
     static func set(_ key: String, _ v: Bool) { UserDefaults.standard.set(v, forKey: key) }
 }
 
+/// Language of every text the app shows: Portuguese or English.
+/// The "language" setting is "auto" (follow the system), "pt" or "en".
+enum Lang {
+    static let key = "language"
+
+    static var choice: String { UserDefaults.standard.string(forKey: key) ?? "auto" }
+
+    /// True when texts should be in Portuguese.
+    static var pt: Bool {
+        switch choice {
+        case "pt": return true
+        case "en": return false
+        default: return (Locale.preferredLanguages.first ?? "en").lowercased().hasPrefix("pt")
+        }
+    }
+
+    /// Locale for numbers and dates in the chosen language.
+    static var locale: Locale { Locale(identifier: pt ? "pt_BR" : "en_US") }
+
+    /// The system region (decides which special days to celebrate), e.g. "BR" or "US".
+    static var region: String {
+        if let r = ProcessInfo.processInfo.environment["CLAUDINHO_REGION"], !r.isEmpty { return r }   // for testing
+        return Locale.current.region?.identifier ?? ""
+    }
+
+    static func set(_ v: String) {
+        UserDefaults.standard.set(v, forKey: key)
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    static let changed = Notification.Name("claudinho.languageChanged")
+}
+
+/// The text in the current language: L("Pronto", "Ready").
+func L(_ pt: String, _ en: String) -> String { Lang.pt ? pt : en }
+
 enum Battery {
     struct State { var level: Int; var charging: Bool; var plugged: Bool }
 
@@ -135,11 +171,11 @@ enum UsageLimit {
 
     /// "Volta em 2h13min", "Volta em 25min", "Volta em 2d 4h".
     static func backIn(_ until: Date?) -> String {
-        guard let until else { return "Volta em breve" }
+        guard let until else { return L("Volta em breve", "Back soon") }
         let s = max(60, Int(until.timeIntervalSinceNow))
         let d = s / 86400, h = s % 86400 / 3600, m = s % 3600 / 60
-        if d > 0 { return "Volta em \(d)d \(h)h" }
-        if h > 0 { return "Volta em \(h)h\(String(format: "%02d", m))min" }
-        return "Volta em \(m)min"
+        if d > 0 { return L("Volta em ", "Back in ") + "\(d)d \(h)h" }
+        if h > 0 { return L("Volta em ", "Back in ") + "\(h)h\(String(format: "%02d", m))min" }
+        return L("Volta em ", "Back in ") + "\(m)min"
     }
 }

@@ -30,8 +30,9 @@ pub struct Birthday {
 }
 
 impl Birthday {
+    /// The "yourself" line: "eu" or "me".
     pub fn is_me(&self) -> bool {
-        self.name.to_lowercase() == "eu"
+        matches!(self.name.trim().to_lowercase().as_str(), "eu" | "me")
     }
     /// "15/08/1990 Carlos, primo" (o mesmo formato que a versão Mac grava).
     pub fn line(&self) -> String {
@@ -47,11 +48,13 @@ impl Birthday {
     }
 }
 
-pub const BIRTHDAYS_HEADER: &str = "# Aniversários do Claudinho\n\
-# Um por linha:  DD/MM Nome, parentesco\n\
+/// Written in both languages (lines starting with # are ignored when reading).
+pub const BIRTHDAYS_HEADER: &str = "# Aniversários do Claudinho · Claudinho's birthdays\n\
+# Um por linha:  DD/MM Nome, parentesco  ·  One per line:  DD/MM Name, relation\n\
 # O parentesco é opcional. Com o ano (DD/MM/AAAA), ele mostra a idade.\n\
-# Use \"eu\" como nome para o seu aniversário.\n\
-# Exemplo:  15/08/1990 Carlos, primo\n\n";
+# The relation is optional. With the year (DD/MM/YYYY), it shows the age.\n\
+# Use \"eu\" (ou \"me\") como nome para o seu aniversário  ·  Use \"me\" as the name for your own birthday.\n\
+# Exemplo · Example:  15/08/1990 Carlos, primo\n\n";
 
 /// `^\d{1,2}/\d{1,2}(/\d{4})?\s+\S`
 fn looks_like_birthday(line: &str) -> bool {
@@ -115,26 +118,41 @@ pub fn is_my_birthday(date: NaiveDate, list: &[Birthday]) -> bool {
     list.iter().any(|b| b.is_me() && b.month == date.month() && b.day == date.day())
 }
 
-fn birthday(date: NaiveDate, list: &[Birthday]) -> Option<Holiday> {
+fn birthday(date: NaiveDate, list: &[Birthday], pt: bool) -> Option<Holiday> {
     let todays: Vec<&Birthday> = list.iter().filter(|b| b.month == date.month() && b.day == date.day()).collect();
     if todays.is_empty() {
         return None;
     }
     if todays.iter().any(|b| b.is_me()) {
-        return h("Feliz aniversário! 🥳", "Hoje o dia é seu, parabéns!", Some("party"));
+        return if pt {
+            h("Feliz aniversário! 🥳", "Hoje o dia é seu, parabéns!", Some("party"))
+        } else {
+            h("Happy birthday! 🥳", "Today is all about you!", Some("party"))
+        };
     }
     if todays.len() > 1 {
         let names: Vec<&str> = todays.iter().map(|b| b.name.as_str()).collect();
-        let list = format!("{} e {}", names[..names.len() - 1].join(", "), names[names.len() - 1]);
-        return h(format!("{list} fazem aniversário! 🎂"), "Já mandou os parabéns?", Some("party"));
+        let and = if pt { "e" } else { "and" };
+        let list = format!("{} {and} {}", names[..names.len() - 1].join(", "), names[names.len() - 1]);
+        return if pt {
+            h(format!("{list} fazem aniversário! 🎂"), "Já mandou os parabéns?", Some("party"))
+        } else {
+            h(format!("{list} have birthdays! 🎂"), "Sent your wishes yet?", Some("party"))
+        };
     }
     let b = todays[0];
-    let mut title = format!("{} faz aniversário! 🎂", b.name);
-    if let Some(y) = b.year {
-        if date.year() > y {
-            title = format!("{} faz {} anos! 🎂", b.name, date.year() - y);
-        }
+    let age = b.year.filter(|y| date.year() > *y).map(|y| date.year() - y);
+    if !pt {
+        let title = match age {
+            Some(n) => format!("{} turns {n}! 🎂", b.name),
+            None => format!("{}'s birthday! 🎂", b.name),
+        };
+        return h(title, "Sent your wishes yet?", Some("party"));
     }
+    let title = match age {
+        Some(n) => format!("{} faz {n} anos! 🎂", b.name),
+        None => format!("{} faz aniversário! 🎂", b.name),
+    };
     let sub = if b.relation.is_empty() { "Já mandou os parabéns?".to_string() } else { format!("Já mandou os parabéns pra {}?", b.relation) };
     h(title, sub, Some("party"))
 }
@@ -159,8 +177,27 @@ fn days_in_month(y: i32, m: u32) -> u32 {
     next.unwrap().pred_opt().unwrap().day()
 }
 
-fn holiday(date: NaiveDate) -> Option<Holiday> {
+/// Language and region for the special days: the region decides WHICH days, the language the texts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loc {
+    pub pt: bool,
+    pub region: String,
+}
+
+impl Loc {
+    pub fn current() -> Loc {
+        Loc { pt: crate::lang::is_pt(), region: crate::lang::region() }
+    }
+}
+
+fn holiday(date: NaiveDate, loc: &Loc) -> Option<Holiday> {
     let (y, m, d) = (date.year(), date.month(), date.day());
+    let br = loc.region == "BR";
+    let us = loc.region == "US";
+    // Title and subtitle in the chosen language.
+    let l = |pt_t: &str, pt_s: &str, en_t: &str, en_s: &str, costume: Option<&'static str>| {
+        if loc.pt { h(pt_t, pt_s, costume) } else { h(en_t, en_s, costume) }
+    };
     let wd = date.weekday().num_days_from_sunday() + 1; // 1 = domingo … 7 = sábado (como no Swift)
     let e = easter(y);
     let rel_easter = |off: i64| e + Duration::days(off) == date;
@@ -182,75 +219,95 @@ fn holiday(date: NaiveDate) -> Option<Holiday> {
         let thu = date - Duration::days(1);
         (thu.day() - 1) / 7 + 1 == 4
     };
+    let n = y - 2023;
 
     match (m, d) {
-        (1, 1) => return h("Feliz Ano Novo! 🎆", format!("Bora codar muito em {y}"), Some("party")),
-        (1, 6) => return h("Dia de Reis 👑", "Hora de desmontar a árvore", Some("crown")),
-        (3, 8) => return h("Dia da Mulher 💐", "Salve todas as mulheres!", None),
-        (3, 14) => return h("Aniversário do Claude 🎂", format!("{} anos! E é Dia do π: 3,14159…", y - 2023), Some("party")),
-        (4, 1) => return h("Dia da Mentira 🤥", "Hoje o código compilou de primeira", None),
-        (4, 21) => return h("Tiradentes 🇧🇷", "Feriado! Bora descansar", None),
-        (4, 22) => return h("Dia da Terra 🌎", "Cuide bem do planeta", None),
-        (5, 1) => return h("Dia do Trabalhador 🛠️", "Hoje o Claude trabalha por você", None),
-        (5, 4) => return h("May the 4th 🌌", "Que a Força esteja com você", None),
-        (5, 24) => return h("Dia do Café ☕", "Combustível oficial do código", None),
-        (5, 25) => return h("Dia do Orgulho Nerd 🤓", "Não esqueça a toalha", None),
-        (6, 12) => return h("Dia dos Namorados 💘", "Eu e você, pair programming", None),
-        (6, 13) => return h("Santo Antônio 💒", "Dia do santo casamenteiro", Some("straw")),
-        (6, 24) => return h("Arraiá do Claude! 🌽", "Olha a cobra! É mentira!", Some("straw")),
-        (6, 29) => return h("São Pedro 🔥", "Último arraiá de junho", Some("straw")),
-        (7, 13) => return h("Dia do Rock 🎸", "Rock 'n' roll e commits", None),
-        (7, 20) => return h("Dia do Amigo 🤝", "Valeu pela parceria!", None),
-        (7, 26) => return h("Dia dos Avós 👵👴", "Liga pra eles hoje", None),
-        (8, 22) => return h("Dia do Folclore 🧚", "Cuidado com o Saci nos bugs", None),
-        (8, 29) => return h("Dia do Gamer 🎮", "GG, bem jogado", None),
-        (9, 7) => return h("Independência 🇧🇷", "Independência ou bug!", None),
-        (9, 22) => return h("Chegou a primavera 🌸", "Estação das flores", None),
-        (10, 12) => return h("Dia das Crianças 🪁", "Hoje o Claudinho é que manda", None),
-        (10, 15) => return h("Dia do Professor 📚", "Obrigado, mestres!", None),
-        (10, 31) => return h("Halloween 🎃", "E Dia do Saci! Bugs assustadores à solta", Some("witch")),
-        (11, 15) => return h("Proclamação da República 🇧🇷", "Feriado nacional", None),
-        (11, 20) => return h("Dia da Consciência Negra ✊🏾", "Respeito e memória", None),
-        (12, 24) => return h("Véspera de Natal 🎄", "Hoje tem ceia!", Some("santa")),
-        (12, 25) => return h("Feliz Natal! 🎄", "Ho ho ho, zero bugs", Some("santa")),
-        (12, 31) => return h("Último dia do ano 🥂", format!("Último deploy de {y}"), Some("party")),
+        // Everywhere
+        (1, 1) => return l("Feliz Ano Novo! 🎆", &format!("Bora codar muito em {y}"), "Happy New Year! 🎆", &format!("Lots of code ahead in {y}"), Some("party")),
+        (3, 8) => return l("Dia da Mulher 💐", "Salve todas as mulheres!", "Women's Day 💐", "Here's to all women!", None),
+        (3, 14) => return l("Aniversário do Claude 🎂", &format!("{n} anos! E é Dia do π: 3,14159…"),
+                            "Claude's birthday 🎂", &format!("{n} years old! And it's Pi Day: 3.14159…"), Some("party")),
+        (4, 1) => return l("Dia da Mentira 🤥", "Hoje o código compilou de primeira", "April Fools' Day 🤥", "The code compiled on the first try today", None),
+        (4, 22) => return l("Dia da Terra 🌎", "Cuide bem do planeta", "Earth Day 🌎", "Take good care of the planet", None),
+        (5, 1) => return l("Dia do Trabalhador 🛠️", "Hoje o Claude trabalha por você", "Workers' Day 🛠️", "Today Claude works for you", None),
+        (5, 4) => return l("May the 4th 🌌", "Que a Força esteja com você", "May the 4th 🌌", "May the Force be with you", None),
+        (5, 25) => return l("Dia do Orgulho Nerd 🤓", "Não esqueça a toalha", "Towel Day 🤓", "Don't forget your towel", None),
+        (10, 31) => return l("Halloween 🎃", if br { "E Dia do Saci! Bugs assustadores à solta" } else { "Bugs assustadores à solta" },
+                             "Halloween 🎃", "Spooky bugs on the loose", Some("witch")),
+        (12, 24) => return l("Véspera de Natal 🎄", "Hoje tem ceia!", "Christmas Eve 🎄", "Feast tonight!", Some("santa")),
+        (12, 25) => return l("Feliz Natal! 🎄", "Ho ho ho, zero bugs", "Merry Christmas! 🎄", "Ho ho ho, zero bugs", Some("santa")),
+        (12, 31) => return l("Último dia do ano 🥂", &format!("Último deploy de {y}"), "New Year's Eve 🥂", &format!("Last deploy of {y}"), Some("party")),
+        // Brazil only
+        (1, 6) if br => return l("Dia de Reis 👑", "Hora de desmontar a árvore", "Three Kings' Day 👑", "Time to take down the tree", Some("crown")),
+        (4, 21) if br => return l("Tiradentes 🇧🇷", "Feriado! Bora descansar", "Tiradentes Day 🇧🇷", "Holiday! Time to rest", None),
+        (5, 24) if br => return l("Dia do Café ☕", "Combustível oficial do código", "Coffee Day ☕", "The official fuel of code", None),
+        (6, 12) if br => return l("Dia dos Namorados 💘", "Eu e você, pair programming", "Valentine's Day 💘", "You and me, pair programming", None),
+        (6, 13) if br => return l("Santo Antônio 💒", "Dia do santo casamenteiro", "St. Anthony's Day 💒", "The matchmaker saint's day", Some("straw")),
+        (6, 24) if br => return l("Arraiá do Claude! 🌽", "Olha a cobra! É mentira!", "Claude's June Festival! 🌽", "Look, a snake! Just kidding!", Some("straw")),
+        (6, 29) if br => return l("São Pedro 🔥", "Último arraiá de junho", "St. Peter's Day 🔥", "The last June festival", Some("straw")),
+        (7, 13) if br => return l("Dia do Rock 🎸", "Rock 'n' roll e commits", "Rock Day 🎸", "Rock 'n' roll and commits", None),
+        (7, 20) if br => return l("Dia do Amigo 🤝", "Valeu pela parceria!", "Friendship Day 🤝", "Thanks for the partnership!", None),
+        (7, 26) if br => return l("Dia dos Avós 👵👴", "Liga pra eles hoje", "Grandparents' Day 👵👴", "Give them a call today", None),
+        (8, 22) if br => return l("Dia do Folclore 🧚", "Cuidado com o Saci nos bugs", "Folklore Day 🧚", "Watch out for the Saci in your bugs", None),
+        (8, 29) if br => return l("Dia do Gamer 🎮", "GG, bem jogado", "Gamer Day 🎮", "GG, well played", None),
+        (9, 7) if br => return l("Independência 🇧🇷", "Independência ou bug!", "Independence Day 🇧🇷", "Independence or bug!", None),
+        (9, 22) if br => return l("Chegou a primavera 🌸", "Estação das flores", "Spring is here 🌸", "Season of flowers", None),
+        (10, 12) if br => return l("Dia das Crianças 🪁", "Hoje o Claudinho é que manda", "Children's Day 🪁", "Today Claudinho is the boss", None),
+        (10, 15) if br => return l("Dia do Professor 📚", "Obrigado, mestres!", "Teachers' Day 📚", "Thank you, teachers!", None),
+        (11, 15) if br => return l("Proclamação da República 🇧🇷", "Feriado nacional", "Republic Day 🇧🇷", "National holiday", None),
+        (11, 20) if br => return l("Dia da Consciência Negra ✊🏾", "Respeito e memória", "Black Awareness Day ✊🏾", "Respect and memory", None),
+        // Everywhere except Brazil
+        (2, 14) if !br => return l("Dia dos Namorados 💘", "Eu e você, pair programming", "Valentine's Day 💘", "You and me, pair programming", None),
+        (3, 17) if !br => return l("Dia de São Patrício ☘️", "Só commits verdes", "St. Patrick's Day ☘️", "Green commits only", None),
+        (10, 1) if !br => return l("Dia Internacional do Café ☕", "Combustível oficial do código", "International Coffee Day ☕", "The official fuel of code", None),
+        // United States only
+        (7, 4) if us => return l("Independência dos EUA 🇺🇸", "Fogos e commits fresquinhos", "Independence Day 🇺🇸", "Fireworks and fresh commits", None),
         _ => {}
     }
     if date.ordinal() == 256 {
-        return h("Dia do Programador 💻", "Dia 256 do ano, salve!", None);
+        return l("Dia do Programador 💻", "Dia 256 do ano, salve!", "Programmer's Day 💻", "Day 256 of the year, cheers!", None);
     }
-    if rel_easter(-48) || rel_easter(-47) {
-        return h("É Carnaval! 🎭", "Bloco do Claude na rua", Some("mask"));
+    if br && (rel_easter(-48) || rel_easter(-47)) {
+        return l("É Carnaval! 🎭", "Bloco do Claude na rua", "It's Carnival! 🎭", "Claude's parade hits the street", Some("mask"));
     }
     if rel_easter(0) {
-        return h("Feliz Páscoa! 🐰", "Caça aos ovos (e aos bugs)", Some("bunny"));
+        return l("Feliz Páscoa! 🐰", "Caça aos ovos (e aos bugs)", "Happy Easter! 🐰", "Hunting eggs (and bugs)", Some("bunny"));
     }
-    if rel_easter(60) {
-        return h("Corpus Christi ⛪", "Feriadão à vista?", None);
+    if br && rel_easter(60) {
+        return l("Corpus Christi ⛪", "Feriadão à vista?", "Corpus Christi ⛪", "Long weekend ahead?", None);
     }
     if is_nth(2, 1, 5) {
-        return h("Dia das Mães 💐", "Já ligou pra sua mãe?", None);
+        return l("Dia das Mães 💐", "Já ligou pra sua mãe?", "Mother's Day 💐", "Called your mom yet?", None);
     }
-    if is_nth(2, 1, 8) {
-        return h("Dia dos Pais 👔", "Já ligou pro seu pai?", None);
+    // Father's Day: 2nd Sunday of August in Brazil, 3rd Sunday of June elsewhere.
+    if (br && is_nth(2, 1, 8)) || (!br && is_nth(3, 1, 6)) {
+        return l("Dia dos Pais 👔", "Já ligou pro seu pai?", "Father's Day 👔", "Called your dad yet?", None);
     }
     if is_nth(-1, 6, 7) {
-        return h("Dia do Sysadmin 🖥️", "Já tentou desligar e ligar de novo?", None);
+        return l("Dia do Sysadmin 🖥️", "Já tentou desligar e ligar de novo?", "Sysadmin Day 🖥️", "Have you tried turning it off and on again?", None);
+    }
+    if us && is_nth(4, 5, 11) {
+        return l("Ação de Graças 🦃", "Obrigado por codar comigo!", "Thanksgiving 🦃", "Thanks for coding with me!", None);
     }
     if black_friday() {
-        return h("Black Friday 🛍️", "Tokens em promoção? Quem dera", None);
+        return l("Black Friday 🛍️", "Tokens em promoção? Quem dera", "Black Friday 🛍️", "Tokens on sale? If only", None);
     }
     None
 }
 
-/// Aniversários primeiro, depois as datas comemorativas.
+/// Aniversários primeiro, depois as datas comemorativas (no idioma e na região de agora).
 pub fn on(date: NaiveDate, birthdays: &[Birthday]) -> Option<Holiday> {
-    birthday(date, birthdays).or_else(|| holiday(date))
+    on_in(date, birthdays, &Loc::current())
+}
+
+pub fn on_in(date: NaiveDate, birthdays: &[Birthday], loc: &Loc) -> Option<Holiday> {
+    birthday(date, birthdays, loc.pt).or_else(|| holiday(date, loc))
 }
 
 /// A próxima data especial depois de `date` (até um ano).
 pub fn next(date: NaiveDate, birthdays: &[Birthday]) -> Option<(NaiveDate, Holiday)> {
-    (1..=366).map(|i| date + Duration::days(i)).find_map(|d| on(d, birthdays).map(|h| (d, h)))
+    let loc = Loc::current();
+    (1..=366).map(|i| date + Duration::days(i)).find_map(|d| on_in(d, birthdays, &loc).map(|h| (d, h)))
 }
 
 pub fn today_date() -> NaiveDate {
@@ -260,6 +317,7 @@ pub fn today_date() -> NaiveDate {
 // Hoje (com cache: o núcleo pergunta várias vezes por segundo).
 struct Cache {
     day: NaiveDate,
+    loc: Loc,
     at: f64,
     value: Option<Holiday>,
     birthdays: Vec<Birthday>,
@@ -270,9 +328,10 @@ fn cached() -> std::sync::MutexGuard<'static, Option<Cache>> {
     let mut g = CACHE.lock().unwrap();
     let day = today_date();
     let now = paths::now();
-    if !g.as_ref().is_some_and(|c| c.day == day && now - c.at < 30.0) {
+    let loc = Loc::current();
+    if !g.as_ref().is_some_and(|c| c.day == day && c.loc == loc && now - c.at < 30.0) {
         let birthdays = read_birthdays();
-        *g = Some(Cache { day, at: now, value: on(day, &birthdays), birthdays });
+        *g = Some(Cache { day, at: now, value: on_in(day, &birthdays, &loc), birthdays, loc });
     }
     g
 }
@@ -371,9 +430,60 @@ mod tests {
         assert_eq!(on(ymd(2026, 12, 25), &natal).unwrap().subtitle, "Já mandou os parabéns?");
         // Grava e lê de volta.
         let text = birthdays_text(&b);
-        assert!(text.starts_with("# Aniversários do Claudinho\n"));
+        assert!(text.starts_with("# Aniversários do Claudinho"));
         assert!(text.contains("\n15/08/1990 Carlos, primo\n"));
         assert!(text.contains("\n03/12 Ana, irmã\n"));
         assert_eq!(sorted(parse_birthdays(&text)), sorted(b));
+    }
+
+    fn in_loc(y: i32, m: u32, d: u32, pt: bool, region: &str) -> Option<Holiday> {
+        on_in(ymd(y, m, d), &[], &Loc { pt, region: region.into() })
+    }
+
+    #[test]
+    fn region_decides_which_days() {
+        // Valentine's Day: 06/12 in Brazil, 02/14 everywhere else.
+        assert_eq!(in_loc(2026, 2, 14, true, "BR"), None);
+        assert_eq!(in_loc(2026, 6, 12, true, "BR").unwrap().title, "Dia dos Namorados 💘");
+        assert_eq!(in_loc(2026, 2, 14, false, "US").unwrap().title, "Valentine's Day 💘");
+        assert_eq!(in_loc(2026, 2, 14, true, "PT").unwrap().title, "Dia dos Namorados 💘");
+        assert_eq!(in_loc(2026, 6, 12, false, "US"), None);
+        // Thanksgiving (4th Thursday of November): only in the US.
+        assert_eq!(in_loc(2026, 11, 26, false, "US").unwrap().title, "Thanksgiving 🦃");
+        assert_eq!(in_loc(2026, 11, 26, true, "US").unwrap().title, "Ação de Graças 🦃");
+        assert_eq!(in_loc(2026, 11, 26, false, "GB"), None);
+        assert_eq!(in_loc(2026, 11, 26, true, "BR"), None);
+        assert_eq!(in_loc(2026, 11, 27, false, "GB").unwrap().title, "Black Friday 🛍️");
+        // July 4th only in the US; Carnival only in Brazil.
+        assert_eq!(in_loc(2026, 7, 4, false, "US").unwrap().title, "Independence Day 🇺🇸");
+        assert_eq!(in_loc(2026, 7, 4, false, "GB"), None);
+        assert_eq!(in_loc(2026, 2, 16, false, "BR").unwrap().title, "It's Carnival! 🎭");
+        assert_eq!(in_loc(2026, 2, 16, false, "US"), None);
+        // Father's Day: 08/09/2026 in Brazil, 06/21/2026 elsewhere.
+        assert_eq!(in_loc(2026, 8, 9, false, "BR").unwrap().title, "Father's Day 👔");
+        assert_eq!(in_loc(2026, 8, 9, false, "US"), None);
+        assert_eq!(in_loc(2026, 6, 21, false, "US").unwrap().title, "Father's Day 👔");
+        assert_eq!(in_loc(2026, 6, 21, true, "BR"), None);
+        // Halloween: the Saci only in Brazil.
+        assert_eq!(in_loc(2026, 10, 31, true, "BR").unwrap().subtitle, "E Dia do Saci! Bugs assustadores à solta");
+        assert_eq!(in_loc(2026, 10, 31, true, "US").unwrap().subtitle, "Bugs assustadores à solta");
+        assert_eq!(in_loc(2026, 10, 31, false, "BR").unwrap().subtitle, "Spooky bugs on the loose");
+        // Same day, other language.
+        assert_eq!(in_loc(2026, 3, 14, false, "").unwrap().subtitle, "3 years old! And it's Pi Day: 3.14159…");
+        assert_eq!(in_loc(2026, 12, 25, false, "").unwrap().title, "Merry Christmas! 🎄");
+    }
+
+    #[test]
+    fn birthdays_in_english() {
+        let b = parse_birthdays("15/08/1990 Carlos, primo\n28/11 Me\n07/07 Bia\n07/07 Gabi\n03/12 Ana, irmã\n");
+        assert!(b[1].is_me());
+        let en = Loc { pt: false, region: "US".into() };
+        assert_eq!(on_in(ymd(2026, 8, 15), &b, &en).unwrap().title, "Carlos turns 36! 🎂");
+        assert_eq!(on_in(ymd(2026, 8, 15), &b, &en).unwrap().subtitle, "Sent your wishes yet?");
+        assert_eq!(on_in(ymd(2026, 12, 3), &b, &en).unwrap().title, "Ana's birthday! 🎂");
+        assert_eq!(on_in(ymd(2026, 11, 28), &b, &en).unwrap().title, "Happy birthday! 🥳");
+        assert_eq!(on_in(ymd(2026, 11, 28), &b, &en).unwrap().subtitle, "Today is all about you!");
+        assert_eq!(on_in(ymd(2026, 7, 7), &b, &en).unwrap().title, "Bia and Gabi have birthdays! 🎂");
+        assert!(is_my_birthday(ymd(2026, 11, 28), &b));
     }
 }

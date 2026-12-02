@@ -133,7 +133,7 @@ enum DetailsRenderer {
     static func draw(_ c: CGContext, bounds: CGRect, details d: SessionDetails?, limits l: Limits?) {
         var x = bounds.minX + 54
         guard let d else {
-            text("Nenhuma sessão do Claude Code ainda", NSFont.systemFont(ofSize: 12), .init(white: 1, alpha: 0.6),
+            text(L("Nenhuma sessão do Claude Code ainda", "No Claude Code session yet"), NSFont.systemFont(ofSize: 12), .init(white: 1, alpha: 0.6),
                  at: NSPoint(x: x, y: bounds.midY - 8))
             return
         }
@@ -146,11 +146,11 @@ enum DetailsRenderer {
         }
         let vy = bounds.minY + 13
 
-        chip(d.effort.isEmpty ? "MODELO" : "MODELO · \(Self.effortPT(d.effort))", width: 108) { x in
+        chip(d.effort.isEmpty ? L("MODELO", "MODEL") : L("MODELO", "MODEL") + " · \(Self.effortPT(d.effort))", width: 108) { x in
             text(d.modelName, valueFont, .white, at: NSPoint(x: x, y: vy))
         }
 
-        chip("CONTEXTO", width: 116) { x in
+        chip(L("CONTEXTO", "CONTEXT"), width: 116) { x in
             let pct = Double(d.contextTokens) / Double(d.contextLimit)
             gauge(c, x: x, y: vy + 5, pct: pct)
             text("\(compactTokens(d.contextTokens))/\(compactTokens(d.contextLimit))", valueFont, .white,
@@ -158,7 +158,7 @@ enum DetailsRenderer {
         }
 
         if let l, let five = l.fiveHour {
-            chip("USO DO PLANO (5H · SEMANA)", width: 172) { x in
+            chip(L("USO DO PLANO (5H · SEMANA)", "PLAN USAGE (5H · WEEK)"), width: 172) { x in
                 gauge(c, x: x, y: vy + 5, pct: five / 100)
                 var s = "\(Int(five.rounded()))%"
                 if let r = l.fiveReset { s += " ↻" + resetIn(r) }
@@ -166,25 +166,25 @@ enum DetailsRenderer {
                 text(s, valueFont, .white, at: NSPoint(x: x + 38, y: vy))
             }
         } else {
-            chip("ESCRITO", width: 92) { x in
+            chip(L("ESCRITO", "WRITTEN"), width: 92) { x in
                 var s = compactTokens(d.outputTokens) + " tok"
                 if let cost = l?.cost { s = String(format: "$%.2f", cost) }
                 text(s, valueFont, .white, at: NSPoint(x: x, y: vy))
             }
         }
 
-        chip("SESSÃO", width: bounds.maxX - x) { x in
+        chip(L("SESSÃO", "SESSION"), width: bounds.maxX - x) { x in
             text(sessionText(d), valueFont, .white, at: NSPoint(x: x, y: vy), maxWidth: bounds.maxX - x - 4)
         }
     }
 
     private static func effortPT(_ e: String) -> String {
         switch e.lowercased() {
-        case "low": return "BAIXO"
-        case "medium": return "MÉDIO"
-        case "high": return "ALTO"
-        case "xhigh": return "MUITO ALTO"
-        case "max": return "MÁXIMO"
+        case "low": return L("BAIXO", "LOW")
+        case "medium": return L("MÉDIO", "MEDIUM")
+        case "high": return L("ALTO", "HIGH")
+        case "xhigh": return L("MUITO ALTO", "EXTRA HIGH")
+        case "max": return L("MÁXIMO", "MAX")
         default: return e.uppercased()
         }
     }
@@ -202,9 +202,9 @@ enum DetailsRenderer {
     /// Width needed to show every chip in full (mirrors draw).
     static func neededWidth(details d: SessionDetails?, limits l: Limits?) -> CGFloat {
         func w(_ s: String, _ f: NSFont) -> CGFloat { NSAttributedString(string: s, attributes: [.font: f]).size().width }
-        guard let d else { return ceil(54 + w("Nenhuma sessão do Claude Code ainda", NSFont.systemFont(ofSize: 12)) + 8) }
+        guard let d else { return ceil(54 + w(L("Nenhuma sessão do Claude Code ainda", "No Claude Code session yet"), NSFont.systemFont(ofSize: 12)) + 8) }
         let usage: CGFloat = (l?.fiveHour != nil) ? 172 : 92
-        return ceil(54 + 108 + 116 + usage + max(w("SESSÃO", labelFont), w(sessionText(d), valueFont)) + 8)
+        return ceil(54 + 108 + 116 + usage + max(w(L("SESSÃO", "SESSION"), labelFont), w(sessionText(d), valueFont)) + 8)
     }
 
     private static func resetIn(_ epoch: Double) -> String {

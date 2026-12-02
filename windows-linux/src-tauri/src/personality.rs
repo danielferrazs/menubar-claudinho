@@ -4,6 +4,7 @@
 
 use crate::achievements::{self, Extras};
 use crate::holidays::{self, Holiday};
+use crate::lang::{is_pt, t as tr};
 use crate::paths;
 use crate::pet;
 use crate::settings;
@@ -150,9 +151,9 @@ impl Engine {
         let mins = t.hour() * 60 + t.minute();
         let today = stats::day_key(t.date_naive());
         let slots: [(&'static str, u32, &'static str, &str, &str); 3] = [
-            ("10", 600, "coffee", "Hora do café ☕", "Bora uma pausa?"),
-            ("12", 720, "lunch", "Hora do almoço 🍽️", "Saco vazio não para em pé"),
-            ("15", 900, "coffee", "Café da tarde ☕", "Um cafezinho pra recarregar"),
+            ("10", 600, "coffee", tr("Hora do café ☕", "Coffee time ☕"), tr("Bora uma pausa?", "Time for a break?")),
+            ("12", 720, "lunch", tr("Hora do almoço 🍽️", "Lunch time 🍽️"), tr("Saco vazio não para em pé", "Can't code on an empty stomach")),
+            ("15", 900, "coffee", tr("Café da tarde ☕", "Afternoon coffee ☕"), tr("Um cafezinho pra recarregar", "A little coffee to recharge")),
         ];
         for (id, at, kind, title, sub) in slots {
             if mins >= at && mins < at + 30 && self.breaks_shown.get(id) != Some(&today) {
@@ -176,7 +177,7 @@ impl Engine {
         self.battery = read_battery();
         if let (Some(b), Some(p)) = (self.battery, prev) {
             if b.plugged && !p.plugged {
-                self.start_special("charge", 3.6, "Nham! ⚡", &format!("Carregando: {}%", b.level), false, now);
+                self.start_special("charge", 3.6, tr("Nham! ⚡", "Yum! ⚡"), &format!("{}: {}%", tr("Carregando", "Charging"), b.level), false, now);
             }
         }
     }
@@ -187,8 +188,12 @@ impl Engine {
         if !settings::on("errors") || now - at >= 15.0 {
             return;
         }
-        let sub = if msg.is_empty() { "Um comando falhou".to_string() } else { format!("Falhou: {}", status::short(&msg, 50)) };
-        self.start_special("facepalm", 3.2, "Ops!", &sub, true, now);
+        let sub = if msg.is_empty() {
+            tr("Um comando falhou", "A command failed").to_string()
+        } else {
+            format!("{}: {}", tr("Falhou", "Failed"), status::short(&msg, 50))
+        };
+        self.start_special("facepalm", 3.2, tr("Ops!", "Oops!"), &sub, true, now);
     }
 
     /// Surpresinhas de vez em quando, com ele parado.
@@ -219,32 +224,36 @@ impl Engine {
             scene,
         };
         match fastrand::u32(0..10) {
-            0 => self.start_special("coffee", 7.0, "Pausa pro café ☕", "Ninguém é de ferro", false, now),
-            1 => self.start_special("lunch", 7.0, "Lanchinho 🍽️", "Bateu uma fominha", false, now),
+            0 => self.start_special("coffee", 7.0, tr("Pausa pro café ☕", "Coffee break ☕"), tr("Ninguém é de ferro", "Nobody's made of steel"), false, now),
+            1 => self.start_special("lunch", 7.0, tr("Lanchinho 🍽️", "Snack time 🍽️"), tr("Bateu uma fominha", "Feeling a little peckish"), false, now),
             2 | 3 => self.dance(None, now),
             4 => {
                 let a = &pet::ACCESSORIES[fastrand::usize(0..pet::ACCESSORIES.len())];
                 let scene = Scene { accessories: vec![a.id.into()], ..Default::default() };
-                self.show(9.0, idle("Desfile 👗", &format!("Provando: {}", a.name.to_lowercase()), scene), now);
+                let sub = format!("{}: {}", tr("Provando", "Trying on"), a.name().to_lowercase());
+                self.show(9.0, idle(tr("Desfile 👗", "Fashion show 👗"), &sub, scene), now);
             }
             5 => {
                 let c = [
-                    ("party", "chapéu de festa"),
-                    ("santa", "gorro de Natal"),
-                    ("straw", "chapéu de palha"),
-                    ("witch", "chapéu de bruxa"),
-                    ("crown", "coroa"),
-                    ("mask", "máscara"),
-                    ("bunny", "orelhinhas"),
+                    ("party", "chapéu de festa", "party hat"),
+                    ("santa", "gorro de Natal", "Santa hat"),
+                    ("straw", "chapéu de palha", "straw hat"),
+                    ("witch", "chapéu de bruxa", "witch hat"),
+                    ("crown", "coroa", "crown"),
+                    ("mask", "máscara", "mask"),
+                    ("bunny", "orelhinhas", "bunny ears"),
                 ];
-                let (costume, name) = c[fastrand::usize(0..c.len())];
+                let (costume, pt_name, en_name) = c[fastrand::usize(0..c.len())];
                 let scene = Scene { costume: Some(costume.into()), ..Default::default() };
-                self.show(9.0, idle("Fantasia surpresa 🎭", &format!("Hoje eu sou de {name}"), scene), now);
+                let sub = if is_pt() { format!("Hoje eu sou de {pt_name}") } else { format!("Today's look: {en_name}") };
+                self.show(9.0, idle(tr("Fantasia surpresa 🎭", "Surprise costume 🎭"), &sub, scene), now);
             }
-            6 => self.show(7.0, idle("Cantarolando 🎶", "Uma musiquinha na cabeça", Scene { music: true, ..Default::default() }), now),
-            7 => self.show(7.0, idle("Vai que chove ☂️", "Testando o guarda-chuva", Scene { rain: true, ..Default::default() }), now),
-            8 => self.start_special("facepalm", 3.2, "Ih…", "Lembrei de um bug 🤦", false, now),
-            _ => self.start_special("charge", 3.6, "Recarregando ⚡", "Energia nunca é demais", false, now),
+            6 => self.show(7.0, idle(tr("Cantarolando 🎶", "Humming 🎶"), tr("Uma musiquinha na cabeça", "A little tune stuck in my head"),
+                                     Scene { music: true, ..Default::default() }), now),
+            7 => self.show(7.0, idle(tr("Vai que chove ☂️", "Just in case it rains ☂️"), tr("Testando o guarda-chuva", "Testing the umbrella"),
+                                     Scene { rain: true, ..Default::default() }), now),
+            8 => self.start_special("facepalm", 3.2, tr("Ih…", "Uh-oh…"), tr("Lembrei de um bug 🤦", "Just remembered a bug 🤦"), false, now),
+            _ => self.start_special("charge", 3.6, tr("Recarregando ⚡", "Recharging ⚡"), tr("Energia nunca é demais", "You can never have too much energy"), false, now),
         }
     }
 
@@ -419,14 +428,16 @@ impl Engine {
             (leveled, fresh)
         });
         if let Some(level) = leveled {
-            self.dance(Some(Holiday { title: "Subiu de nível! ⭐".into(), subtitle: format!("Nível {level} · {}", pet::title(level)), costume: None }), now);
+            let subtitle = format!("{} {level} · {}", tr("Nível", "Level"), pet::title(level));
+            self.dance(Some(Holiday { title: tr("Subiu de nível! ⭐", "Level up! ⭐").into(), subtitle, costume: None }), now);
         }
         let mut at = now + if leveled.is_some() { 9.0 } else { 0.0 };
         if let Some(last) = self.celebrations.back() {
             at = at.max(last.0 + 9.0);
         }
         for a in &fresh {
-            self.celebrations.push_back((at, Holiday { title: format!("Conquista! {} {}", a.emoji, a.title), subtitle: a.detail.into(), costume: None }));
+            let title = format!("{} {} {}", tr("Conquista!", "Achievement!"), a.emoji, a.title());
+            self.celebrations.push_back((at, Holiday { title, subtitle: a.detail().into(), costume: None }));
             at += 9.0;
         }
         leveled.is_some() || !fresh.is_empty()

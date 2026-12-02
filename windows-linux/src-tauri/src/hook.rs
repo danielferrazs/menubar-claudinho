@@ -163,7 +163,11 @@ pub fn run(state: &str) -> i32 {
         let _ = std::fs::remove_file(&ans);
         let out = match answer.as_str() {
             "allow" => r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#,
-            "deny" => r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Negado pelo Claudinho"}}}"#,
+            "deny" => if crate::lang::is_pt() {
+                r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Negado pelo Claudinho"}}}"#
+            } else {
+                r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Denied by Claudinho"}}}"#
+            },
             _ => "",
         };
         if !out.is_empty() {

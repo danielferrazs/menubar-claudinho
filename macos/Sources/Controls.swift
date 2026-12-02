@@ -251,23 +251,23 @@ final class ControlsView: NSStackView {
         orientation = .horizontal
         spacing = 10
         addArrangedSubview(group([
-            button("sun.min", "Diminuir brilho", repeats: true) { SystemControls.changeDisplayBrightness(by: -SystemControls.step) },
-            button("sun.max", "Aumentar brilho", repeats: true) { SystemControls.changeDisplayBrightness(by: SystemControls.step) },
+            button("sun.min", L("Diminuir brilho", "Brightness down"), repeats: true) { SystemControls.changeDisplayBrightness(by: -SystemControls.step) },
+            button("sun.max", L("Aumentar brilho", "Brightness up"), repeats: true) { SystemControls.changeDisplayBrightness(by: SystemControls.step) },
         ]))
         addArrangedSubview(group([
-            button("backward.fill", "Anterior") { SystemControls.media(.previous) },
-            button("playpause.fill", "Tocar/Pausar") { SystemControls.media(.playPause) },
-            button("forward.fill", "Próxima") { SystemControls.media(.next) },
+            button("backward.fill", L("Anterior", "Previous")) { SystemControls.media(.previous) },
+            button("playpause.fill", L("Tocar/Pausar", "Play/Pause")) { SystemControls.media(.playPause) },
+            button("forward.fill", L("Próxima", "Next")) { SystemControls.media(.next) },
         ]))
-        muteButton = button("speaker.slash.fill", "Mudo") { [weak self] in
+        muteButton = button("speaker.slash.fill", L("Mudo", "Mute")) { [weak self] in
             SystemControls.toggleMute(); self?.refresh()
         }
         addArrangedSubview(group([
             muteButton,
-            button("speaker.wave.1.fill", "Diminuir volume", repeats: true) { [weak self] in
+            button("speaker.wave.1.fill", L("Diminuir volume", "Volume down"), repeats: true) { [weak self] in
                 SystemControls.changeVolume(by: -SystemControls.step); self?.refresh()
             },
-            button("speaker.wave.3.fill", "Aumentar volume", repeats: true) { [weak self] in
+            button("speaker.wave.3.fill", L("Aumentar volume", "Volume up"), repeats: true) { [weak self] in
                 SystemControls.changeVolume(by: SystemControls.step); self?.refresh()
             },
         ]))
@@ -318,9 +318,9 @@ final class ApprovalView: NSStackView {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 30))
         orientation = .horizontal
         spacing = 6
-        let allow = TouchButton(label: "Permitir", symbol: "checkmark", fill: NSColor(srgbRed: 0.20, green: 0.55, blue: 0.30, alpha: 1)) { onAnswer("allow") }
-        let deny = TouchButton(label: "Negar", symbol: "xmark", fill: NSColor(srgbRed: 0.70, green: 0.24, blue: 0.22, alpha: 1)) { onAnswer("deny") }
-        let look = TouchButton(label: "Ver") { onAnswer("dialog") }
+        let allow = TouchButton(label: L("Permitir", "Allow"), symbol: "checkmark", fill: NSColor(srgbRed: 0.20, green: 0.55, blue: 0.30, alpha: 1)) { onAnswer("allow") }
+        let deny = TouchButton(label: L("Negar", "Deny"), symbol: "xmark", fill: NSColor(srgbRed: 0.70, green: 0.24, blue: 0.22, alpha: 1)) { onAnswer("deny") }
+        let look = TouchButton(label: L("Ver", "View")) { onAnswer("dialog") }
         for (b, w) in [(allow, 116), (deny, 116), (look, 72)] as [(TouchButton, CGFloat)] {
             b.widthAnchor.constraint(equalToConstant: w).isActive = true
             b.heightAnchor.constraint(equalToConstant: 30).isActive = true

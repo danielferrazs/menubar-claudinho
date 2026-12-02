@@ -61,7 +61,8 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
-    "shortDescription": "Um Claudinho que mostra o que o Claude Code está fazendo",
+    "shortDescription": "A tiny pixel Claude that shows what Claude Code is doing",
+    "copyright": "MIT License. Not affiliated with Anthropic.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -219,55 +219,55 @@ struct AchievementExtras {
 }
 
 enum Achievements {
-    static let all: [Achievement] = [
-        Achievement(id: "first", emoji: "👋", title: "Olá, Claude", detail: "Mandou o primeiro prompt") { s, _ in s.prompts >= 1 },
-        Achievement(id: "p100", emoji: "💬", title: "Papo bom", detail: "100 prompts") { s, _ in s.prompts >= 100 },
-        Achievement(id: "p1000", emoji: "🗣️", title: "Tagarela", detail: "1.000 prompts") { s, _ in s.prompts >= 1000 },
-        Achievement(id: "c100", emoji: "⌨️", title: "Mão na massa", detail: "100 comandos rodados") { s, _ in s.commands >= 100 },
-        Achievement(id: "c1000", emoji: "🚀", title: "Máquina de comandos", detail: "1.000 comandos rodados") { s, _ in s.commands >= 1000 },
-        Achievement(id: "f10", emoji: "🐛", title: "Errar é humano", detail: "10 comandos que deram erro") { s, _ in s.failures >= 10 },
-        Achievement(id: "s3", emoji: "🔥", title: "Esquentando", detail: "3 dias seguidos") { s, _ in s.longestStreak >= 3 },
-        Achievement(id: "s7", emoji: "🔥", title: "Semana on fire", detail: "7 dias seguidos") { s, _ in s.longestStreak >= 7 },
-        Achievement(id: "s30", emoji: "🌋", title: "Vulcão", detail: "30 dias seguidos") { s, _ in s.longestStreak >= 30 },
-        Achievement(id: "d50", emoji: "📅", title: "Veterano", detail: "50 dias usando o Claude") { s, _ in s.days.count >= 50 },
-        Achievement(id: "early", emoji: "🌅", title: "Madrugador", detail: "Um prompt entre 5h e 7h") { s, _ in s.earlyBird },
-        Achievement(id: "owl", emoji: "🦉", title: "Coruja", detail: "Um prompt entre meia-noite e 4h") { s, _ in s.nightOwl },
-        Achievement(id: "weekend", emoji: "🏖️", title: "Nem no fim de semana", detail: "Usou num sábado ou domingo") { s, _ in s.weekend },
-        Achievement(id: "multi", emoji: "🧠", title: "Multitarefa", detail: "3 sessões trabalhando ao mesmo tempo") { _, e in e.multitask },
-        Achievement(id: "dancer", emoji: "🕺", title: "Pé de valsa", detail: "Viu as 5 danças") { _, e in e.dancesSeen.count >= danceStyles },
-        Achievement(id: "bday", emoji: "🥳", title: "Codando no aniversário", detail: "Usou o Claude no seu aniversário") { _, e in e.birthdayCoding },
+    static var all: [Achievement] { [
+        Achievement(id: "first", emoji: "👋", title: L("Olá, Claude", "Hello, Claude"), detail: L("Mandou o primeiro prompt", "Sent your first prompt")) { s, _ in s.prompts >= 1 },
+        Achievement(id: "p100", emoji: "💬", title: L("Papo bom", "Good chat"), detail: L("100 prompts", "100 prompts")) { s, _ in s.prompts >= 100 },
+        Achievement(id: "p1000", emoji: "🗣️", title: L("Tagarela", "Chatterbox"), detail: L("1.000 prompts", "1,000 prompts")) { s, _ in s.prompts >= 1000 },
+        Achievement(id: "c100", emoji: "⌨️", title: L("Mão na massa", "Hands-on"), detail: L("100 comandos rodados", "100 commands run")) { s, _ in s.commands >= 100 },
+        Achievement(id: "c1000", emoji: "🚀", title: L("Máquina de comandos", "Command machine"), detail: L("1.000 comandos rodados", "1,000 commands run")) { s, _ in s.commands >= 1000 },
+        Achievement(id: "f10", emoji: "🐛", title: L("Errar é humano", "To err is human"), detail: L("10 comandos que deram erro", "10 commands that failed")) { s, _ in s.failures >= 10 },
+        Achievement(id: "s3", emoji: "🔥", title: L("Esquentando", "Warming up"), detail: L("3 dias seguidos", "3 days in a row")) { s, _ in s.longestStreak >= 3 },
+        Achievement(id: "s7", emoji: "🔥", title: L("Semana on fire", "Week on fire"), detail: L("7 dias seguidos", "7 days in a row")) { s, _ in s.longestStreak >= 7 },
+        Achievement(id: "s30", emoji: "🌋", title: L("Vulcão", "Volcano"), detail: L("30 dias seguidos", "30 days in a row")) { s, _ in s.longestStreak >= 30 },
+        Achievement(id: "d50", emoji: "📅", title: L("Veterano", "Veteran"), detail: L("50 dias usando o Claude", "50 days using Claude")) { s, _ in s.days.count >= 50 },
+        Achievement(id: "early", emoji: "🌅", title: L("Madrugador", "Early bird"), detail: L("Um prompt entre 5h e 7h", "A prompt between 5 and 7am")) { s, _ in s.earlyBird },
+        Achievement(id: "owl", emoji: "🦉", title: L("Coruja", "Night owl"), detail: L("Um prompt entre meia-noite e 4h", "A prompt between midnight and 4am")) { s, _ in s.nightOwl },
+        Achievement(id: "weekend", emoji: "🏖️", title: L("Nem no fim de semana", "Not even on weekends"), detail: L("Usou num sábado ou domingo", "Used it on a Saturday or Sunday")) { s, _ in s.weekend },
+        Achievement(id: "multi", emoji: "🧠", title: L("Multitarefa", "Multitasker"), detail: L("3 sessões trabalhando ao mesmo tempo", "3 sessions working at the same time")) { _, e in e.multitask },
+        Achievement(id: "dancer", emoji: "🕺", title: L("Pé de valsa", "Dancing queen"), detail: L("Viu as 5 danças", "Saw all 5 dances")) { _, e in e.dancesSeen.count >= danceStyles },
+        Achievement(id: "bday", emoji: "🥳", title: L("Codando no aniversário", "Birthday coder"), detail: L("Usou o Claude no seu aniversário", "Used Claude on your birthday")) { _, e in e.birthdayCoding },
 
         // Volume
-        Achievement(id: "p500", emoji: "📣", title: "Conversador", detail: "500 prompts") { s, _ in s.prompts >= 500 },
-        Achievement(id: "p5000", emoji: "🏛️", title: "Lenda do papo", detail: "5.000 prompts") { s, _ in s.prompts >= 5000 },
-        Achievement(id: "c5000", emoji: "🤖", title: "Terminal humano", detail: "5.000 comandos rodados") { s, _ in s.commands >= 5000 },
-        Achievement(id: "f100", emoji: "🪲", title: "Caçador de bugs", detail: "100 comandos que deram erro (e seguiu em frente)") { s, _ in s.failures >= 100 },
+        Achievement(id: "p500", emoji: "📣", title: L("Conversador", "Conversationalist"), detail: L("500 prompts", "500 prompts")) { s, _ in s.prompts >= 500 },
+        Achievement(id: "p5000", emoji: "🏛️", title: L("Lenda do papo", "Chat legend"), detail: L("5.000 prompts", "5,000 prompts")) { s, _ in s.prompts >= 5000 },
+        Achievement(id: "c5000", emoji: "🤖", title: L("Terminal humano", "Human terminal"), detail: L("5.000 comandos rodados", "5,000 commands run")) { s, _ in s.commands >= 5000 },
+        Achievement(id: "f100", emoji: "🪲", title: L("Caçador de bugs", "Bug hunter"), detail: L("100 comandos que deram erro (e seguiu em frente)", "100 commands that failed (and you kept going)")) { s, _ in s.failures >= 100 },
         // Days
-        Achievement(id: "s14", emoji: "📆", title: "Duas semanas firme", detail: "14 dias seguidos") { s, _ in s.longestStreak >= 14 },
-        Achievement(id: "s100", emoji: "💯", title: "Centenário", detail: "100 dias seguidos") { s, _ in s.longestStreak >= 100 },
-        Achievement(id: "d100", emoji: "🗓️", title: "Cem dias", detail: "100 dias usando o Claude") { s, _ in s.days.count >= 100 },
-        Achievement(id: "d365", emoji: "🎂", title: "Um ano juntos", detail: "365 dias usando o Claude") { s, _ in s.days.count >= 365 },
+        Achievement(id: "s14", emoji: "📆", title: L("Duas semanas firme", "Two solid weeks"), detail: L("14 dias seguidos", "14 days in a row")) { s, _ in s.longestStreak >= 14 },
+        Achievement(id: "s100", emoji: "💯", title: L("Centenário", "Centurion"), detail: L("100 dias seguidos", "100 days in a row")) { s, _ in s.longestStreak >= 100 },
+        Achievement(id: "d100", emoji: "🗓️", title: L("Cem dias", "A hundred days"), detail: L("100 dias usando o Claude", "100 days using Claude")) { s, _ in s.days.count >= 100 },
+        Achievement(id: "d365", emoji: "🎂", title: L("Um ano juntos", "A year together"), detail: L("365 dias usando o Claude", "365 days using Claude")) { s, _ in s.days.count >= 365 },
         // Intensity
-        Achievement(id: "busy50", emoji: "⚡", title: "Dia cheio", detail: "50 prompts num dia só") { s, _ in (s.promptsByDay.values.max() ?? 0) >= 50 },
-        Achievement(id: "busy100", emoji: "🏃", title: "Maratona", detail: "100 prompts num dia só") { s, _ in (s.promptsByDay.values.max() ?? 0) >= 100 },
-        Achievement(id: "work8", emoji: "💼", title: "Expediente completo", detail: "O Claude trabalhou 8 horas num dia") { s, _ in (s.workByDay.values.max() ?? 0) >= 8 * 3600 },
-        Achievement(id: "work100", emoji: "⏳", title: "Cem horas", detail: "O Claude trabalhou 100 horas pra você") { s, _ in s.workByDay.values.reduce(0, +) >= 100 * 3600 },
-        Achievement(id: "hours12", emoji: "🕰️", title: "Qualquer hora", detail: "Usou em 12 horários diferentes do dia") { s, _ in s.promptsByHour.filter { $0 > 0 }.count >= 12 },
-        Achievement(id: "projects5", emoji: "🧭", title: "Explorador", detail: "Usou em 5 projetos diferentes") { s, _ in
+        Achievement(id: "busy50", emoji: "⚡", title: L("Dia cheio", "Busy day"), detail: L("50 prompts num dia só", "50 prompts in a single day")) { s, _ in (s.promptsByDay.values.max() ?? 0) >= 50 },
+        Achievement(id: "busy100", emoji: "🏃", title: L("Maratona", "Marathon"), detail: L("100 prompts num dia só", "100 prompts in a single day")) { s, _ in (s.promptsByDay.values.max() ?? 0) >= 100 },
+        Achievement(id: "work8", emoji: "💼", title: L("Expediente completo", "Full shift"), detail: L("O Claude trabalhou 8 horas num dia", "Claude worked 8 hours in one day")) { s, _ in (s.workByDay.values.max() ?? 0) >= 8 * 3600 },
+        Achievement(id: "work100", emoji: "⏳", title: L("Cem horas", "A hundred hours"), detail: L("O Claude trabalhou 100 horas pra você", "Claude worked 100 hours for you")) { s, _ in s.workByDay.values.reduce(0, +) >= 100 * 3600 },
+        Achievement(id: "hours12", emoji: "🕰️", title: L("Qualquer hora", "Any time"), detail: L("Usou em 12 horários diferentes do dia", "Used it at 12 different hours of the day")) { s, _ in s.promptsByHour.filter { $0 > 0 }.count >= 12 },
+        Achievement(id: "projects5", emoji: "🧭", title: L("Explorador", "Explorer"), detail: L("Usou em 5 projetos diferentes", "Used it in 5 different projects")) { s, _ in
             Set(s.promptsByDayProject.values.flatMap { $0.keys }.filter { !$0.hasPrefix("scratch-") }).count >= 5 },
-        Achievement(id: "festive", emoji: "🎉", title: "Festeiro", detail: "Usou o Claude numa data especial") { s, _ in
+        Achievement(id: "festive", emoji: "🎉", title: L("Festeiro", "Party animal"), detail: L("Usou o Claude numa data especial", "Used Claude on a special day")) { s, _ in
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
             return s.days.contains { f.date(from: $0).map { Holiday.on($0.addingTimeInterval(12 * 3600)) != nil } ?? false } },
         // Levels
-        Achievement(id: "lvl10", emoji: "⭐", title: "Nível 10", detail: "Chegou ao nível 10") { s, _ in Progression.level(Progression.xp(s)) >= 10 },
-        Achievement(id: "lvl20", emoji: "🌟", title: "Nível 20", detail: "Chegou ao nível 20") { s, _ in Progression.level(Progression.xp(s)) >= 20 },
+        Achievement(id: "lvl10", emoji: "⭐", title: L("Nível 10", "Level 10"), detail: L("Chegou ao nível 10", "Reached level 10")) { s, _ in Progression.level(Progression.xp(s)) >= 10 },
+        Achievement(id: "lvl20", emoji: "🌟", title: L("Nível 20", "Level 20"), detail: L("Chegou ao nível 20", "Reached level 20")) { s, _ in Progression.level(Progression.xp(s)) >= 20 },
         // The Claudinho
-        Achievement(id: "style", emoji: "👔", title: "Estiloso", detail: "Vestiu uma peça em cada lugar ao mesmo tempo") { _, e in e.outfitPieces >= 3 },
-        Achievement(id: "dj", emoji: "🎧", title: "DJ", detail: "Fez o Claudinho dançar no ritmo de uma música") { _, e in e.musicPlayed },
-        Achievement(id: "surprise10", emoji: "🎁", title: "Cheio de surpresas", detail: "Viu 10 surpresas do Claudinho") { _, e in e.surprises >= 10 },
-        Achievement(id: "weather", emoji: "🌦️", title: "Meteorologista", detail: "Configurou o clima da sua cidade") { _, e in e.weatherSet },
-        Achievement(id: "family", emoji: "👨‍👩‍👧", title: "Família reunida", detail: "Cadastrou 5 aniversários") { _, e in e.birthdays >= 5 },
-    ]
+        Achievement(id: "style", emoji: "👔", title: L("Estiloso", "Stylish"), detail: L("Vestiu uma peça em cada lugar ao mesmo tempo", "Wore one piece in every spot at once")) { _, e in e.outfitPieces >= 3 },
+        Achievement(id: "dj", emoji: "🎧", title: L("DJ", "DJ"), detail: L("Fez o Claudinho dançar no ritmo de uma música", "Made Claudinho dance to a song")) { _, e in e.musicPlayed },
+        Achievement(id: "surprise10", emoji: "🎁", title: L("Cheio de surpresas", "Full of surprises"), detail: L("Viu 10 surpresas do Claudinho", "Saw 10 of Claudinho's surprises")) { _, e in e.surprises >= 10 },
+        Achievement(id: "weather", emoji: "🌦️", title: L("Meteorologista", "Weather watcher"), detail: L("Configurou o clima da sua cidade", "Set up the weather for your city")) { _, e in e.weatherSet },
+        Achievement(id: "family", emoji: "👨‍👩‍👧", title: L("Família reunida", "Family reunion"), detail: L("Cadastrou 5 aniversários", "Added 5 birthdays")) { _, e in e.birthdays >= 5 },
+    ] }
 
     /// When each one was unlocked (epoch seconds).
     static var unlocked: [String: Double] {

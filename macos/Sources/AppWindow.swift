@@ -1,5 +1,6 @@
 import Cocoa
 import SwiftUI
+import Combine
 
 // MARK: - The app window (Início · Aniversários · Conquistas · Ajustes), in Claude's look
 
@@ -64,7 +65,7 @@ struct BirthdayEntry: Identifiable, Hashable {
     var name: String
     var relation: String
 
-    var isMe: Bool { name.lowercased() == "eu" }
+    var isMe: Bool { ["eu", "me"].contains(name.lowercased()) }
 
     var line: String {
         let date = String(format: "%02d/%02d", day, month) + (year.map { "/\($0)" } ?? "")
@@ -86,14 +87,23 @@ struct BirthdayEntry: Identifiable, Hashable {
 }
 
 enum BirthdayBook {
-    static let header = """
-    # Aniversários do Claudinho
-    # Um por linha:  DD/MM Nome, parentesco
-    # O parentesco é opcional. Com o ano (DD/MM/AAAA), ele mostra a idade.
-    # Use "eu" como nome para o seu aniversário.
-    # Exemplo:  15/08/1990 Carlos, primo
+    static var header: String {
+        L("""
+        # Aniversários do Claudinho
+        # Um por linha:  DD/MM Nome, parentesco
+        # O parentesco é opcional. Com o ano (DD/MM/AAAA), ele mostra a idade.
+        # Use "eu" como nome para o seu aniversário.
+        # Exemplo:  15/08/1990 Carlos, primo
 
-    """
+        """, """
+        # Claudinho birthdays
+        # One per line:  DD/MM Name, relation   (day first, then month)
+        # The relation is optional. With the year (DD/MM/YYYY), it shows the age.
+        # Use "me" as the name for your own birthday.
+        # Example:  15/08/1990 Carlos, cousin
+
+        """)
+    }
 
     static func load() -> [BirthdayEntry] {
         guard let text = try? String(contentsOf: Holiday.birthdaysFile, encoding: .utf8) else { return [] }
@@ -116,13 +126,32 @@ enum BirthdayBook {
     }
 }
 
-let monthNames = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+var monthNames: [String] {
+    Lang.pt ? ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+            : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+}
+
+/// A date formatter in the app language, from a template like "dMMMM".
+func dateFormatter(_ template: String) -> DateFormatter {
+    let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate(template)
+    return f
+}
 
 // MARK: Views
 
 enum Section: String, CaseIterable, Identifiable {
     case home = "Início", animations = "Animações", wardrobe = "Guarda-roupa", birthdays = "Aniversários", achievements = "Conquistas", settings = "Ajustes"
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .home: return L("Início", "Home")
+        case .animations: return L("Animações", "Animations")
+        case .wardrobe: return L("Guarda-roupa", "Wardrobe")
+        case .birthdays: return L("Aniversários", "Birthdays")
+        case .achievements: return L("Conquistas", "Achievements")
+        case .settings: return L("Ajustes", "Settings")
+        }
+    }
     var icon: String {
         switch self {
         case .home: return "house"
@@ -138,6 +167,7 @@ enum Section: String, CaseIterable, Identifiable {
 struct MainView: View {
     @ObservedObject var state: AppState
     @State private var section: Section = .home
+    @AppStorage(Lang.key) private var language = "auto"     // redraws everything when the language changes
     let actions: WindowActions
 
     var body: some View {
@@ -159,6 +189,7 @@ struct MainView: View {
                 .padding(.top, 40)
                 .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .id(language)
             }
             .background(Palette.bg)
         }
@@ -185,7 +216,7 @@ struct MainView: View {
                 Button { section = s } label: {
                     HStack(spacing: 10) {
                         Image(systemName: s.icon).frame(width: 18)
-                        Text(s.rawValue)
+                        Text(s.title)
                         Spacer()
                     }
                     .font(.system(size: 13, weight: section == s ? .semibold : .regular))
@@ -272,18 +303,17 @@ struct HomeView: View {
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
-        return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"
+        return h < 12 ? L("Bom dia", "Good morning") : h < 18 ? L("Boa tarde", "Good afternoon") : L("Boa noite", "Good evening")
     }
     private var today: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "pt_BR"); f.dateFormat = "EEEE, d 'de' MMMM"
-        return f.string(from: Date())
+        return dateFormatter("EEEEdMMMM").string(from: Date())
     }
 
     var body: some View {
         let s = state.stats
         let xp = Progression.xp(s), level = Progression.level(xp)
         let pet = PetState.from(s)
-        let pt = Locale(identifier: "pt_BR")
+        let pt = Lang.locale
         let weekWork = UsageStats.weekDays(weeksAgo: 0).map { s.workByDay[$0] ?? 0 }.reduce(0, +)
         VStack(alignment: .leading, spacing: 0) {
             // 1. Header
@@ -292,16 +322,16 @@ struct HomeView: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 6) {
                     HStack(spacing: 10) {
-                        Text("Nível \(level) · \(Progression.title(level))").font(.serif(17, .medium))
+                        Text(L("Nível ", "Level ") + "\(level) · \(Progression.title(level))").font(.serif(17, .medium))
                         Menu {
-                            Button("Copiar imagem") { Share.copy(Share.card(state)); copied = true }
-                            Button("Salvar imagem…") { Share.save(Share.card(state)) }
+                            Button(L("Copiar imagem", "Copy image")) { Share.copy(Share.card(state)); copied = true }
+                            Button(L("Salvar imagem…", "Save image…")) { Share.save(Share.card(state)) }
                         } label: { Image(systemName: copied ? "checkmark" : "square.and.arrow.up") }
                         .menuStyle(.borderlessButton).fixedSize()
-                        .help("Compartilhar seu progresso")
+                        .help(L("Compartilhar seu progresso", "Share your progress"))
                     }
                     Bar(value: Progression.progress(xp)).frame(width: 200, height: 6)
-                    Text("\(xp.formatted(.number.locale(pt))) XP · faltam \((Progression.start(of: level + 1) - xp).formatted(.number.locale(pt))) pro nível \(level + 1)")
+                    Text("\(xp.formatted(.number.locale(pt))) XP · " + L("faltam \((Progression.start(of: level + 1) - xp).formatted(.number.locale(pt))) pro nível \(level + 1)", "\((Progression.start(of: level + 1) - xp).formatted(.number.locale(pt))) to level \(level + 1)"))
                         .font(.system(size: 11)).foregroundStyle(Palette.muted)
                 }
                 .padding(.top, 8)
@@ -313,12 +343,12 @@ struct HomeView: View {
                     Card {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("HOJE").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.clay)
+                                Text(L("HOJE", "TODAY")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.clay)
                                 Text(h.title).font(.serif(20, .medium))
                                 Text(h.subtitle).font(.system(size: 12)).foregroundStyle(Palette.muted)
                             }
                             Spacer()
-                            Button("Dançar 🕺") { actions.dance() }.buttonStyle(ClayButton())
+                            Button(L("Dançar 🕺", "Dance 🕺")) { actions.dance() }.buttonStyle(ClayButton())
                         }
                     }
                 }
@@ -328,18 +358,18 @@ struct HomeView: View {
                     HStack(spacing: 20) {
                         MascotPreview(model: state.model).frame(width: 150, height: 52)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("AGORA NA TOUCH BAR").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
+                            Text(L("AGORA", "NOW")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
                             Text(state.statusTitle).font(.system(size: 15, weight: .semibold))
                             Text(state.statusSubtitle).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
                             if Settings.on(Settings.weather), WeatherStore.shared.status == .ok {
-                                Text("\(WeatherStore.shared.summary) em \(WeatherStore.shared.place.split(separator: ",").first.map(String.init) ?? "")")
+                                Text("\(WeatherStore.shared.summary) " + L("em", "in") + " \(WeatherStore.shared.place.split(separator: ",").first.map(String.init) ?? "")")
                                     .font(.system(size: 11)).foregroundStyle(Palette.muted).padding(.top, 2)
                             }
                         }
                         Spacer(minLength: 20)
                         Divider().frame(height: 52)
                         VStack(alignment: .leading, spacing: 7) {
-                            Text(Settings.on(Settings.pet) ? pet.label : "De boa").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                            Text(Settings.on(Settings.pet) ? pet.label : L("De boa", "Chilling")).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                             HStack(spacing: 8) { Text("❤️").font(.system(size: 10)).frame(width: 16); Bar(value: pet.happiness / 100).frame(height: 6) }
                             HStack(spacing: 8) { Text("⚡").font(.system(size: 10)).frame(width: 16); Bar(value: pet.energy / 100, color: Palette.gold).frame(height: 6) }
                         }
@@ -348,29 +378,29 @@ struct HomeView: View {
                 }
 
                 // 4. Numbers
-                SectionLabel("Números")
+                SectionLabel(L("Números", "Numbers"))
                 HStack(alignment: .top, spacing: 14) {
-                    Tile(icon: "flame.fill", value: "\(s.streak)", label: s.streak == 1 ? "dia seguido" : "dias seguidos",
-                         detail: "recorde: \(s.longestStreak) \(s.longestStreak == 1 ? "dia" : "dias")")
+                    Tile(icon: "flame.fill", value: "\(s.streak)", label: s.streak == 1 ? L("dia seguido", "day in a row") : L("dias seguidos", "days in a row"),
+                         detail: L("recorde: ", "record: ") + "\(s.longestStreak) " + (s.longestStreak == 1 ? L("dia", "day") : L("dias", "days")))
                     Tile(icon: "text.bubble.fill", value: s.prompts.formatted(.number.locale(pt)), label: "prompts",
-                         detail: "\(s.promptsToday) hoje")
-                    Tile(icon: "terminal.fill", value: s.commands.formatted(.number.locale(pt)), label: "comandos rodados",
-                         detail: "em \(s.days.count) \(s.days.count == 1 ? "dia" : "dias") de uso")
-                    Tile(icon: "clock.fill", value: Self.hours(s.workToday), label: "o Claude trabalhou hoje",
-                         detail: "\(Self.hours(weekWork)) na semana")
+                         detail: "\(s.promptsToday) " + L("hoje", "today"))
+                    Tile(icon: "terminal.fill", value: s.commands.formatted(.number.locale(pt)), label: L("comandos rodados", "commands run"),
+                         detail: L("em \(s.days.count) \(s.days.count == 1 ? "dia" : "dias") de uso", "over \(s.days.count) \(s.days.count == 1 ? "day" : "days") of use"))
+                    Tile(icon: "clock.fill", value: Self.hours(s.workToday), label: L("o Claude trabalhou hoje", "Claude worked today"),
+                         detail: "\(Self.hours(weekWork)) " + L("na semana", "this week"))
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
                 // 5. History
-                SectionLabel("Histórico")
+                SectionLabel(L("Histórico", "History"))
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("Seu uso nos últimos 12 meses").font(.system(size: 13, weight: .semibold))
+                            Text(L("Seu uso nos últimos 12 meses", "Your usage over the last 12 months")).font(.system(size: 13, weight: .semibold))
                             Spacer()
-                            Text("menos").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                            Text(L("menos", "less")).font(.system(size: 10)).foregroundStyle(Palette.muted)
                             ForEach(0..<5) { i in RoundedRectangle(cornerRadius: 2).fill(Heatmap.color(i)).frame(width: 10, height: 10) }
-                            Text("mais").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                            Text(L("mais", "more")).font(.system(size: 10)).foregroundStyle(Palette.muted)
                         }
                         Heatmap(byDay: s.promptsByDay)
                     }
@@ -378,11 +408,11 @@ struct HomeView: View {
                 WeekCard(stats: s)
 
                 // 6. Coming up
-                SectionLabel("Em breve")
+                SectionLabel(L("Em breve", "Coming up"))
                 HStack(alignment: .top, spacing: 14) {
                     Card(fill: true) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("PRÓXIMA DATA ESPECIAL").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
+                            Text(L("PRÓXIMA DATA ESPECIAL", "NEXT SPECIAL DAY")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
                             if let n = Holiday.next() {
                                 Text(n.holiday.title).font(.serif(17, .medium))
                                 Text(Self.when(n.date)).font(.system(size: 12)).foregroundStyle(Palette.muted)
@@ -391,7 +421,7 @@ struct HomeView: View {
                     }
                     Card(fill: true) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("CONQUISTAS").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
+                            Text(L("CONQUISTAS", "ACHIEVEMENTS")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
                             Text("\(state.unlocked.count) de \(Achievements.all.count) desbloqueadas").font(.serif(17, .medium))
                             Bar(value: Double(state.unlocked.count) / Double(max(1, Achievements.all.count))).frame(height: 6).padding(.top, 4)
                         }
@@ -410,8 +440,8 @@ struct HomeView: View {
     static func when(_ d: Date) -> String {
         let cal = Calendar.current
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: d)).day ?? 0
-        let f = DateFormatter(); f.locale = Locale(identifier: "pt_BR"); f.dateFormat = "d 'de' MMMM"
-        return days == 1 ? "Amanhã, \(f.string(from: d))" : "\(f.string(from: d)) · em \(days) dias"
+        let f = dateFormatter("dMMMM")
+        return days == 1 ? L("Amanhã, ", "Tomorrow, ") + f.string(from: d) : "\(f.string(from: d)) · " + L("em \(days) dias", "in \(days) days")
     }
 }
 
@@ -452,7 +482,7 @@ struct Heatmap: View {
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: Date())!.start
         let first = cal.date(byAdding: .day, value: -7 * (Self.weeks - 1), to: thisWeek)!
         let today = Date()
-        let f = DateFormatter(); f.locale = Locale(identifier: "pt_BR"); f.dateFormat = "d 'de' MMM"
+        let f = dateFormatter("dMMM")
         return GeometryReader { g in
             let cell = min(16, (g.size.width - CGFloat(Self.weeks - 1) * 3) / CGFloat(Self.weeks))
             HStack(alignment: .top, spacing: 3) {
@@ -477,7 +507,7 @@ struct Heatmap: View {
 /// This week vs last week, the busiest day, your favourite hour and top projects.
 struct WeekCard: View {
     let stats: UsageStats
-    private let names = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+    private var names: [String] { Lang.pt ? ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] }
 
     var body: some View {
         let this = UsageStats.weekDays(weeksAgo: 0), last = UsageStats.weekDays(weeksAgo: 1)
@@ -487,7 +517,7 @@ struct WeekCard: View {
         let best = counts.enumerated().max { $0.element < $1.element }
         let hour = stats.promptsByHour.enumerated().max { $0.element < $1.element }?.offset ?? 0
         var projects: [String: Int] = [:]
-        for d in this { for (k, v) in stats.promptsByDayProject[d] ?? [:] { projects[k.hasPrefix("scratch-") ? "Sem pasta" : k, default: 0] += v } }
+        for d in this { for (k, v) in stats.promptsByDayProject[d] ?? [:] { projects[k.hasPrefix("scratch-") ? L("Sem pasta", "No folder") : k, default: 0] += v } }
         let top = projects.sorted { $0.value > $1.value }.prefix(3)
         let diff = prev == 0 ? nil : Int((Double(total - prev) / Double(prev) * 100).rounded())
         let work = this.map { stats.workByDay[$0] ?? 0 }.reduce(0, +)
@@ -495,10 +525,10 @@ struct WeekCard: View {
         return Card {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Sua semana").font(.serif(19, .medium))
+                    Text(L("Sua semana", "Your week")).font(.serif(19, .medium))
                     Spacer()
                     if let diff {
-                        Text(diff >= 0 ? "▲ \(diff)% vs semana passada" : "▼ \(-diff)% vs semana passada")
+                        Text(diff >= 0 ? "▲ \(diff)% " + L("vs semana passada", "vs last week") : "▼ \(-diff)% " + L("vs semana passada", "vs last week"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(diff >= 0 ? Color.green.opacity(0.8) : Palette.muted)
                     }
@@ -506,7 +536,7 @@ struct WeekCard: View {
                 // Three equal columns: prompts per day, highlights, projects.
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 10) {
-                        ColumnTitle("Por dia")
+                        ColumnTitle(L("Por dia", "By day"))
                         HStack(alignment: .bottom, spacing: 6) {
                             ForEach(0..<7, id: \.self) { i in
                                 VStack(spacing: 4) {
@@ -523,22 +553,22 @@ struct WeekCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        ColumnTitle("Destaques")
+                        ColumnTitle(L("Destaques", "Highlights"))
                         Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
                             GridRow {
                                 Fact(label: "Prompts", value: "\(total)")
-                                Fact(label: "Claude trabalhou", value: HomeView.hours(work))
+                                Fact(label: L("Claude trabalhou", "Claude worked"), value: HomeView.hours(work))
                             }
                             GridRow {
-                                Fact(label: "Dia mais ativo", value: best.map { $0.element > 0 ? names[$0.offset] : "—" } ?? "—")
-                                Fact(label: "Horário favorito", value: "\(hour)h")
+                                Fact(label: L("Dia mais ativo", "Busiest day"), value: best.map { $0.element > 0 ? names[$0.offset] : "—" } ?? "—")
+                                Fact(label: L("Horário favorito", "Favorite hour"), value: "\(hour)h")
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        ColumnTitle("Projetos")
+                        ColumnTitle(L("Projetos", "Projects"))
                         if top.isEmpty { Text("—").foregroundStyle(Palette.muted) }
                         ForEach(Array(top), id: \.key) { p in
                             HStack {
@@ -590,12 +620,12 @@ enum Share {
         let view = VStack(spacing: 14) {
             Image(nsImage: mascot).resizable().frame(width: 360, height: 220)
             Text("🔥 \(s.streak) \(s.streak == 1 ? "dia seguido" : "dias seguidos")").font(.serif(40, .medium))
-            Text("Nível \(level) · \(Progression.title(level))").font(.serif(22))
+            Text(L("Nível ", "Level ") + "\(level) · \(Progression.title(level))").font(.serif(22))
             HStack(spacing: 28) {
                 Fact(label: "prompts", value: "\(s.prompts)")
-                Fact(label: "comandos", value: "\(s.commands)")
-                Fact(label: "dias", value: "\(s.days.count)")
-                Fact(label: "conquistas", value: "\(Achievements.unlocked.count)/\(Achievements.all.count)")
+                Fact(label: L("comandos", "commands"), value: "\(s.commands)")
+                Fact(label: L("dias", "days"), value: "\(s.days.count)")
+                Fact(label: L("conquistas", "achievements"), value: "\(Achievements.unlocked.count)/\(Achievements.all.count)")
             }
             Text("Claudinho").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.clay).padding(.top, 6)
         }
@@ -680,14 +710,14 @@ struct BirthdaysView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageTitle(title: "Aniversários", subtitle: "No dia, o Claudinho põe chapéu de festa e dança pra lembrar você.")
+            PageTitle(title: L("Aniversários", "Birthdays"), subtitle: L("No dia, o Claudinho põe chapéu de festa e dança pra lembrar você.", "On the day, Claudinho puts on a party hat and dances to remind you."))
 
             Card {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(editing == nil ? "Adicionar" : "Editar aniversário").font(.serif(17, .medium))
+                    Text(editing == nil ? L("Adicionar", "Add") : L("Editar aniversário", "Edit birthday")).font(.serif(17, .medium))
                     HStack(spacing: 10) {
-                        TextField("Nome", text: $name).disabled(isMe)
-                        TextField("Parentesco (opcional)", text: $relation).disabled(isMe)
+                        TextField(L("Nome", "Name"), text: $name).disabled(isMe)
+                        TextField(L("Parentesco (opcional)", "Relation (optional)"), text: $relation).disabled(isMe)
                     }
                     .textFieldStyle(.roundedBorder)
                     HStack(spacing: 10) {
@@ -695,13 +725,13 @@ struct BirthdaysView: View {
                             .labelsHidden().frame(width: 70)
                         Picker("", selection: $month) { ForEach(1...12, id: \.self) { Text(monthNames[$0 - 1]).tag($0) } }
                             .labelsHidden().frame(width: 130)
-                        TextField("Ano (opcional)", text: $year).textFieldStyle(.roundedBorder).frame(width: 120)
-                        Toggle("É o meu", isOn: $isMe).toggleStyle(.checkbox)
+                        TextField(L("Ano (opcional)", "Year (optional)"), text: $year).textFieldStyle(.roundedBorder).frame(width: 120)
+                        Toggle(L("É o meu", "It's mine"), isOn: $isMe).toggleStyle(.checkbox)
                         Spacer()
                         if editing != nil {
-                            Button("Cancelar") { clear() }.buttonStyle(.plain).foregroundStyle(Palette.muted)
+                            Button(L("Cancelar", "Cancel")) { clear() }.buttonStyle(.plain).foregroundStyle(Palette.muted)
                         }
-                        Button(editing == nil ? "Adicionar" : "Salvar") { save() }
+                        Button(editing == nil ? L("Adicionar", "Add") : L("Salvar", "Save")) { save() }
                             .buttonStyle(ClayButton())
                             .disabled(!isMe && name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
@@ -709,35 +739,35 @@ struct BirthdaysView: View {
             }
 
             if state.birthdays.isEmpty {
-                Text("Nenhum aniversário ainda.").foregroundStyle(Palette.muted).padding(.top, 6)
+                Text(L("Nenhum aniversário ainda.", "No birthdays yet.")).foregroundStyle(Palette.muted).padding(.top, 6)
             }
             ForEach(state.birthdays.sorted { $0.daysUntil < $1.daysUntil }) { b in
                 Card(padding: 14) {
                     HStack(spacing: 14) {
                         Text(b.isMe ? "🥳" : "🎂").font(.system(size: 24))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(b.isMe ? "Você" : b.name).font(.system(size: 14, weight: .semibold))
-                            Text(([String(format: "%d de %@", b.day, monthNames[max(0, min(11, b.month - 1))])] + (b.relation.isEmpty ? [] : [b.relation]))
+                            Text(b.isMe ? L("Você", "You") : b.name).font(.system(size: 14, weight: .semibold))
+                            Text(([Lang.pt ? String(format: "%d de %@", b.day, monthNames[max(0, min(11, b.month - 1))]) : "\(monthNames[max(0, min(11, b.month - 1))]) \(b.day)"] + (b.relation.isEmpty ? [] : [b.relation]))
                                 .joined(separator: " · "))
                                 .font(.system(size: 12)).foregroundStyle(Palette.muted)
                         }
                         Spacer()
-                        Text(b.daysUntil == 0 ? "Hoje! 🎉" : b.daysUntil == 1 ? "Amanhã" : "em \(b.daysUntil) dias")
+                        Text(b.daysUntil == 0 ? L("Hoje! 🎉", "Today! 🎉") : b.daysUntil == 1 ? L("Amanhã", "Tomorrow") : L("em \(b.daysUntil) dias", "in \(b.daysUntil) days"))
                             .font(.system(size: 11, weight: .semibold))
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(Capsule().fill(b.daysUntil <= 7 ? Palette.claySoft : Palette.bg))
                             .foregroundStyle(b.daysUntil <= 7 ? Palette.clay : Palette.muted)
                         Button { startEditing(b) } label: { Image(systemName: "pencil") }
                             .buttonStyle(.plain).foregroundStyle(editing?.line == b.line ? Palette.clay : Palette.muted)
-                            .help("Editar")
+                            .help(L("Editar", "Edit"))
                         Button { remove(b) } label: { Image(systemName: "trash") }
                             .buttonStyle(.plain).foregroundStyle(Palette.muted)
-                            .help("Remover")
+                            .help(L("Remover", "Remove"))
                     }
                 }
             }
 
-            Button("Abrir o arquivo no Finder") { NSWorkspace.shared.activateFileViewerSelecting([Holiday.birthdaysFile]) }
+            Button(L("Abrir o arquivo no Finder", "Show the file in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([Holiday.birthdaysFile]) }
                 .buttonStyle(.link).font(.system(size: 12)).padding(.top, 4)
         }
         .onAppear { state.reloadBirthdays() }
@@ -763,7 +793,7 @@ struct BirthdaysView: View {
         var list = BirthdayBook.load()
         if let e = editing { list.removeAll { $0.line == e.line } }
         list.append(BirthdayEntry(day: day, month: month, year: Int(year.trimmingCharacters(in: .whitespaces)),
-                                  name: isMe ? "eu" : name.trimmingCharacters(in: .whitespaces),
+                                  name: isMe ? L("eu", "me") : name.trimmingCharacters(in: .whitespaces),
                                   relation: isMe ? "" : relation.trimmingCharacters(in: .whitespaces)))
         BirthdayBook.save(list)
         clear()
@@ -783,7 +813,7 @@ struct AchievementsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageTitle(title: "Conquistas", subtitle: "\(state.unlocked.count) de \(Achievements.all.count) desbloqueadas. Quando você ganha uma, o Claudinho comemora.")
+            PageTitle(title: L("Conquistas", "Achievements"), subtitle: L("\(state.unlocked.count) de \(Achievements.all.count) desbloqueadas. Quando você ganha uma, o Claudinho comemora.", "\(state.unlocked.count) of \(Achievements.all.count) unlocked. When you earn one, Claudinho celebrates."))
             LazyVGrid(columns: cols, spacing: 14) {
                 ForEach(Achievements.all) { a in
                     let at = state.unlocked[a.id]
@@ -795,9 +825,9 @@ struct AchievementsView: View {
                             Text(a.detail).font(.system(size: 12)).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let at {
-                                Text("Desbloqueada em " + Self.date(at)).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.clay)
+                                Text(L("Desbloqueada em ", "Unlocked on ") + Self.date(at)).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.clay)
                             } else {
-                                Text("Bloqueada").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.muted)
+                                Text(L("Bloqueada", "Locked")).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.muted)
                             }
                         }
                         .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
@@ -809,8 +839,7 @@ struct AchievementsView: View {
     }
 
     static func date(_ epoch: Double) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "pt_BR"); f.dateFormat = "d/MM/yyyy"
-        return f.string(from: Date(timeIntervalSince1970: epoch))
+        return dateFormatter("ddMMyyyy").string(from: Date(timeIntervalSince1970: epoch))
     }
 }
 
@@ -838,7 +867,7 @@ struct SettingRow: View {
                 .toggleStyle(.switch)
                 .tint(Palette.clay)
         }
-        .onChange(of: on) { _, v in Settings.set(key, v); onChange?() }
+        .onChange(of: on) { v in Settings.set(key, v); onChange?() }
         .padding(.vertical, 4)
     }
 }
@@ -847,18 +876,19 @@ struct SettingsView: View {
     let actions: WindowActions
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageTitle(title: "Ajustes", subtitle: "Ligue e desligue o que o Claudinho faz.")
+            PageTitle(title: L("Ajustes", "Settings"), subtitle: L("Ligue e desligue o que o Claudinho faz.", "Turn what Claudinho does on and off."))
+            LanguageCard()
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Barra de menus").font(.serif(17, .medium))
-                    Text("O Claudinho mora na barra de menus: clique nele para abrir o painel (com Permitir e Negar), clique duas vezes no Claudinho do painel para abrir o Claude, e use o botão direito para o menu.")
+                    Text(L("Barra de menus", "Menu bar")).font(.serif(17, .medium))
+                    Text(L("O Claudinho mora na barra de menus: clique nele para abrir o painel (com Permitir e Negar), clique duas vezes no Claudinho do painel para abrir o Claude, e use o botão direito para o menu.", "Claudinho lives in the menu bar: click it to open the panel (with Allow and Deny), double-click the Claudinho in the panel to bring up Claude, and right-click for the menu."))
                         .font(.system(size: 11)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 6)
-                    SettingRow(Settings.approve, "Permitir e negar pelo Claudinho", "Quando o Claude pede permissão, aparecem os botões Permitir, Negar e Ver.") { actions.approveChanged() }
-                    ModeRow(key: Settings.menuText, default: .auto, title: "Status escrito na barra de menus",
-                            detail: "Ex.: “Matutando”, “Precisa de você” ao lado do Claudinho. Automático: quando a Touch Bar não está à vista.")
-                    ModeRow(key: Settings.floating, default: .never, title: "Tirinha flutuante",
-                            detail: "Uma tirinha por cima das janelas. Arraste para onde quiser.")
+                    SettingRow(Settings.approve, L("Permitir e negar pelo Claudinho", "Allow and deny from Claudinho"), L("Quando o Claude pede permissão, aparecem os botões Permitir, Negar e Ver.", "When Claude asks for permission, Allow, Deny and View buttons show up.")) { actions.approveChanged() }
+                    ModeRow(key: Settings.menuText, default: .auto, title: L("Status escrito na barra de menus", "Status text in the menu bar"),
+                            detail: L("Ex.: “Matutando”, “Precisa de você” ao lado do Claudinho. Automático: quando a Touch Bar não está à vista.", "E.g. “Pondering”, “Needs you” next to Claudinho. Automatic: when the Touch Bar isn't in view."))
+                    ModeRow(key: Settings.floating, default: .never, title: L("Tirinha flutuante", "Floating strip"),
+                            detail: L("Uma tirinha por cima das janelas. Arraste para onde quiser.", "A small strip above your windows. Drag it wherever you like."))
                     TouchBarStatusLine()
                 }
             }
@@ -866,30 +896,30 @@ struct SettingsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Touch Bar").font(.serif(17, .medium)).padding(.bottom, 4)
-                        SettingRow(Settings.touchBar, "Mostrar na Touch Bar", "O Claudinho ocupa a Touch Bar, com brilho, mídia e volume ao lado.") { actions.touchBarChanged() }
-                        SettingRow(Settings.keepShowing, "Manter na Touch Bar", "Volta sempre que o status muda, mesmo depois de esconder.")
-                        SettingRow(Settings.minis, "Um Claudinho por sessão", "Com 2 ou mais sessões em ação (trabalhando, pedindo permissão ou recém-terminadas), cada uma ganha um bonequinho. Toque para ir até ela.")
-                        SettingRow(Settings.usageBar, "Barrinha de uso do plano", "Linha fina embaixo do texto com o uso do limite de 5 horas.")
+                        SettingRow(Settings.touchBar, L("Mostrar na Touch Bar", "Show on Touch Bar"), L("O Claudinho ocupa a Touch Bar, com brilho, mídia e volume ao lado.", "Claudinho takes over the Touch Bar, with brightness, media and volume beside it.")) { actions.touchBarChanged() }
+                        SettingRow(Settings.keepShowing, L("Manter na Touch Bar", "Keep on Touch Bar"), L("Volta sempre que o status muda, mesmo depois de esconder.", "Comes back whenever the status changes, even after you hide it."))
+                        SettingRow(Settings.minis, L("Um Claudinho por sessão", "One Claudinho per session"), L("Com 2 ou mais sessões em ação (trabalhando, pedindo permissão ou recém-terminadas), cada uma ganha um bonequinho. Toque para ir até ela.", "With 2 or more sessions in action (working, asking for permission or just finished), each gets its own little mascot. Tap one to jump to it."))
+                        SettingRow(Settings.usageBar, L("Barrinha de uso do plano", "Plan usage bar"), L("Linha fina embaixo do texto com o uso do limite de 5 horas.", "A thin line under the text showing your 5-hour limit usage."))
                     }
                 }
             }
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Personalidade").font(.serif(17, .medium)).padding(.bottom, 4)
-                    SettingRow(Settings.autoDance, "Dançar sozinho em datas especiais", "Feriados e aniversários, de vez em quando, com a mensagem do dia.")
-                    SettingRow(Settings.breaks, "Lembretes de café e almoço", "Café às 10h e às 15h, almoço ao meio-dia.")
-                    SettingRow(Settings.sleep, "Cochilar quando parado", "Depois de 10 minutos sem nada (ou de madrugada), ele dorme.")
-                    SettingRow(Settings.battery, "Reagir à bateria", "Sua com bateria baixa e come um raio quando você liga o carregador.")
-                    SettingRow(Settings.errors, "Facepalm quando um comando falha", "Uma reação rápida quando um teste ou build dá erro.")
-                    SettingRow(Settings.surprises, "Surpresas", "De vez em quando, quando está parado, ele apronta alguma coisa.")
-                    SettingRow(Settings.pet, "Humor de bichinho", "Seus prompts alimentam o Claudinho. Sem eles por um dia, ele fica com saudade.")
-                    SettingRow(Settings.music, "Dançar no ritmo da música", "Balança com o Spotify ou o Música tocando e mostra o nome da música. O macOS pede permissão na primeira vez.")
+                    Text(L("Personalidade", "Personality")).font(.serif(17, .medium)).padding(.bottom, 4)
+                    SettingRow(Settings.autoDance, L("Dançar sozinho em datas especiais", "Dance on special days"), L("Feriados e aniversários, de vez em quando, com a mensagem do dia.", "Holidays and birthdays, every now and then, with the message of the day."))
+                    SettingRow(Settings.breaks, L("Lembretes de café e almoço", "Coffee and lunch reminders"), L("Café às 10h e às 15h, almoço ao meio-dia.", "Coffee at 10am and 3pm, lunch at noon."))
+                    SettingRow(Settings.sleep, L("Cochilar quando parado", "Doze off when idle"), L("Depois de 10 minutos sem nada (ou de madrugada), ele dorme.", "After 10 quiet minutes (or late at night), he falls asleep."))
+                    SettingRow(Settings.battery, L("Reagir à bateria", "React to the battery"), L("Sua com bateria baixa e come um raio quando você liga o carregador.", "Sweats on low battery and eats a lightning bolt when you plug in."))
+                    SettingRow(Settings.errors, L("Facepalm quando um comando falha", "Facepalm when a command fails"), L("Uma reação rápida quando um teste ou build dá erro.", "A quick reaction when a test or build fails."))
+                    SettingRow(Settings.surprises, L("Surpresas", "Surprises"), L("De vez em quando, quando está parado, ele apronta alguma coisa.", "Every now and then, while idle, he gets up to something."))
+                    SettingRow(Settings.pet, L("Humor de bichinho", "Pet mood"), L("Seus prompts alimentam o Claudinho. Sem eles por um dia, ele fica com saudade.", "Your prompts feed Claudinho. Go a day without them and he misses you."))
+                    SettingRow(Settings.music, L("Dançar no ritmo da música", "Dance to the music"), L("Balança com o Spotify ou o Música tocando e mostra o nome da música. O macOS pede permissão na primeira vez.", "Bobs along to Spotify or Apple Music and shows the song name. macOS asks for permission the first time."))
                 }
             }
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Clima").font(.serif(17, .medium)).padding(.bottom, 4)
-                    SettingRow(Settings.weather, "Reagir ao clima", "Guarda-chuva na chuva, óculos escuros no sol forte e cachecol no frio.") { WeatherStore.shared.refresh() }
+                    Text(L("Clima", "Weather")).font(.serif(17, .medium)).padding(.bottom, 4)
+                    SettingRow(Settings.weather, L("Reagir ao clima", "React to the weather"), L("Guarda-chuva na chuva, óculos escuros no sol forte e cachecol no frio.", "Umbrella in the rain, sunglasses in strong sun and a scarf in the cold.")) { WeatherStore.shared.refresh() }
                     CityField()
                 }
             }
@@ -914,7 +944,7 @@ struct AnimationsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            PageTitle(title: "Animações", subtitle: "Tudo o que o Claudinho sabe fazer. Toque em “Ver na Touch Bar” para ver lá.")
+            PageTitle(title: L("Animações", "Animations"), subtitle: L("Tudo o que o Claudinho sabe fazer. Toque em “Ver no Claudinho” para ver ao vivo.", "Everything Claudinho can do. Tap “Show on Claudinho” to see it live."))
             ForEach(AnimationCatalog.groups, id: \.self) { g in
                 Text(g).font(.serif(19, .medium)).padding(.top, 8)
                 LazyVGrid(columns: cols, spacing: 14) {
@@ -926,7 +956,7 @@ struct AnimationsView: View {
                                 Text(item.detail).font(.system(size: 11)).foregroundStyle(Palette.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, minHeight: 28, alignment: .topLeading)
-                                Button(playing == item.id ? "Tocando na Touch Bar…" : "Ver na Touch Bar") {
+                                Button(playing == item.id ? L("Mostrando…", "Showing…") : L("Ver no Claudinho", "Show on Claudinho")) {
                                     actions.play(item)
                                     playing = item.id
                                     let id = item.id
@@ -1008,30 +1038,30 @@ struct CityField: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Cidade").font(.system(size: 13, weight: .medium))
-                    Text("Escreva “Cidade” ou “Cidade, Estado”. Usada só para buscar o clima no Open-Meteo.")
+                    Text(L("Cidade", "City")).font(.system(size: 13, weight: .medium))
+                    Text(L("Escreva “Cidade” ou “Cidade, Estado”. Usada só para buscar o clima no Open-Meteo.", "Type “City” or “City, State”. Only used to look up the weather on Open-Meteo."))
                         .font(.system(size: 11)).foregroundStyle(Palette.muted)
                 }
                 Spacer()
-                TextField("Ex.: Campinas, São Paulo", text: $city)
+                TextField(L("Ex.: Campinas, São Paulo", "E.g. Portland, Oregon"), text: $city)
                     .textFieldStyle(.roundedBorder).frame(width: 240)
                     .onSubmit { save() }
-                Button("Salvar") { save() }.buttonStyle(ClayButton())
+                Button(L("Salvar", "Save")) { save() }.buttonStyle(ClayButton())
             }
             HStack(spacing: 6) {
                 switch weather.status {
                 case .off:
-                    Text(Settings.on(Settings.weather) ? "Nenhuma cidade ainda." : "O clima está desligado.")
+                    Text(Settings.on(Settings.weather) ? L("Nenhuma cidade ainda.", "No city yet.") : L("O clima está desligado.", "Weather is turned off."))
                 case .loading:
                     ProgressView().controlSize(.small)
-                    Text("Buscando o clima…")
+                    Text(L("Buscando o clima…", "Checking the weather…"))
                 case .ok:
-                    Text("📍 \(weather.place.isEmpty ? WeatherStore.city : weather.place)  ·  \(weather.summary) agora")
+                    Text("📍 \(weather.place.isEmpty ? WeatherStore.city : weather.place)  ·  \(weather.summary) " + L("agora", "now"))
                         .foregroundStyle(Palette.text)
                 case .notFound:
-                    Text("Não achei essa cidade. Tente só o nome, ou “Cidade, Estado”.").foregroundStyle(Palette.clay)
+                    Text(L("Não achei essa cidade. Tente só o nome, ou “Cidade, Estado”.", "Couldn't find that city. Try just the name, or “City, State”.")).foregroundStyle(Palette.clay)
                 case .failed:
-                    Text("Não consegui buscar o clima agora (sem internet?). Tento de novo em 30 minutos.").foregroundStyle(Palette.clay)
+                    Text(L("Não consegui buscar o clima agora (sem internet?). Tento de novo em 30 minutos.", "Couldn't get the weather right now (offline?). I'll try again in 30 minutes.")).foregroundStyle(Palette.clay)
                 }
             }
             .font(.system(size: 12))
@@ -1056,21 +1086,21 @@ struct WardrobeView: View {
     var body: some View {
         let level = Progression.level(Progression.xp(state.stats))
         VStack(alignment: .leading, spacing: 14) {
-            PageTitle(title: "Guarda-roupa", subtitle: "Vista o Claudinho. Peças novas aparecem com os níveis e as conquistas. Em datas especiais, a fantasia do dia vai por cima.")
+            PageTitle(title: L("Guarda-roupa", "Wardrobe"), subtitle: L("Vista o Claudinho. Peças novas aparecem com os níveis e as conquistas. Em datas especiais, a fantasia do dia vai por cima.", "Dress up Claudinho. New pieces unlock with levels and achievements. On special days, the costume of the day goes on top."))
             Card {
                 HStack(spacing: 20) {
                     MascotPreview(model: state.model).frame(width: 200, height: 72)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Vestindo agora").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
-                        Text(worn.isEmpty ? "Nada, só o charme" : Slot.allCases.compactMap { worn[$0]?.name }.joined(separator: " · "))
+                        Text(L("Vestindo agora", "Wearing now")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.muted)
+                        Text(worn.isEmpty ? L("Nada, só o charme", "Nothing but charm") : Slot.allCases.compactMap { worn[$0]?.name }.joined(separator: " · "))
                             .font(.system(size: 14, weight: .semibold))
-                        Text("Nível \(level) · \(Progression.title(level))").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                        Text(L("Nível ", "Level ") + "\(level) · \(Progression.title(level))").font(.system(size: 12)).foregroundStyle(Palette.muted)
                     }
                     Spacer()
                 }
             }
             ForEach(Slot.allCases, id: \.self) { slot in
-                Text(slot.rawValue).font(.serif(19, .medium)).padding(.top, 6)
+                Text(slot.name).font(.serif(19, .medium)).padding(.top, 6)
                 LazyVGrid(columns: cols, spacing: 14) {
                     ForEach(Accessory.allCases.filter { $0.slot == slot }) { a in
                         let open = a.isUnlocked(level: level)
@@ -1084,7 +1114,7 @@ struct WardrobeView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 AccessoryThumb(accessory: a).frame(height: 54).opacity(open ? 1 : 0.35)
                                 Text(a.name).font(.system(size: 13, weight: .semibold))
-                                Text(open ? (on ? "Vestindo ✓" : "Toque para vestir") : "🔒 " + a.unlockHint)
+                                Text(open ? (on ? L("Vestindo ✓", "Wearing ✓") : L("Toque para vestir", "Tap to wear")) : "🔒 " + a.unlockHint)
                                     .font(.system(size: 11)).foregroundStyle(on ? Palette.clay : Palette.muted)
                             }
                             .padding(12)
@@ -1139,13 +1169,13 @@ struct ModeRow: View {
             }
             Spacer()
             Picker("", selection: $mode) {
-                Text("Automático").tag(ShowMode.auto)
-                Text("Sempre").tag(ShowMode.always)
-                Text("Nunca").tag(ShowMode.never)
+                Text(L("Automático", "Automatic")).tag(ShowMode.auto)
+                Text(L("Sempre", "Always")).tag(ShowMode.always)
+                Text(L("Nunca", "Never")).tag(ShowMode.never)
             }
             .labelsHidden().pickerStyle(.segmented).frame(width: 250)
         }
-        .onChange(of: mode) { _, v in UserDefaults.standard.set(v.rawValue, forKey: key) }
+        .onChange(of: mode) { v in UserDefaults.standard.set(v.rawValue, forKey: key) }
         .padding(.vertical, 4)
     }
 }
@@ -1159,8 +1189,31 @@ struct TouchBarStatusLine: View {
             .onAppear(perform: update).onReceive(timer) { _ in update() }
     }
     private func update() {
-        text = !TouchBarPresence.hasTouchBar ? "Agora: este Mac não tem Touch Bar, então o Automático fica sempre ligado."
-            : TouchBarPresence.lidClosed ? "Agora: Mac fechado. O Automático está ligado."
-            : "Agora: a Touch Bar está à vista. O Automático está desligado."
+        text = !TouchBarPresence.hasTouchBar ? L("Agora: este Mac não tem Touch Bar, então o Automático fica sempre ligado.", "Now: this Mac has no Touch Bar, so Automatic stays on.")
+            : TouchBarPresence.lidClosed ? L("Agora: Mac fechado. O Automático está ligado.", "Now: the Mac is closed. Automatic is on.")
+            : L("Agora: a Touch Bar está à vista. O Automático está desligado.", "Now: the Touch Bar is in view. Automatic is off.")
+    }
+}
+
+/// Idioma / Language: follow the system, or pick one.
+struct LanguageCard: View {
+    @AppStorage(Lang.key) private var language = "auto"
+    var body: some View {
+        Card {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Idioma", "Language")).font(.serif(17, .medium))
+                    Text(L("Português ou inglês. O automático segue o idioma do macOS.", "English or Portuguese. Automatic follows the macOS language."))
+                        .font(.system(size: 11)).foregroundStyle(Palette.muted)
+                }
+                Spacer()
+                Picker("", selection: Binding(get: { language }, set: { Lang.set($0) })) {
+                    Text(L("Automático", "Automatic")).tag("auto")
+                    Text("Português").tag("pt")
+                    Text("English").tag("en")
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 300)
+            }
+        }
     }
 }

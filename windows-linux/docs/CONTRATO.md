@@ -6,7 +6,11 @@ Três partes conversam entre si. Este arquivo é a referência: **siga exatament
 - **Núcleo** — `src-tauri/src/*.rs` (Rust). Porte de `macos/Sources/{main,Stats,Pet,Holidays,World,Extras}.swift`.
 - **Janela** — `src/app.html`, `src/app-window.js`, `src/app-window.css`. Porte de `macos/Sources/{AppWindow,Animations}.swift`.
 
-Tudo em **português do Brasil**, como a versão Mac. A versão Mac (`macos/`) é a referência de comportamento, textos e visual.
+A versão Mac (`macos/`) é a referência de comportamento, textos e visual.
+
+**Language / idioma:** every user-facing text exists in Portuguese (pt-BR) and English. The core sends texts
+already in the language in use (`get_settings` → `lang`); the interface uses `L(pt, en)` from `src/i18n.js` and
+`Intl` with `pt-BR` / `en-US` for numbers and dates. See section 5.
 
 ---
 
@@ -40,7 +44,7 @@ scene = {
 ```js
 payload = {
   status: {
-    mood, title, subtitle,          // textos já prontos em PT-BR
+    mood, title, subtitle,          // textos já prontos, no idioma em uso (pt ou en)
     request: String | null,         // "$ npm test" quando o Claude pede permissão
     request_session: String | null,
     sleeping: Boolean,
@@ -71,8 +75,8 @@ Quando há dança ou special com mensagem própria (data especial, conquista, ca
 | `get_birthdays` | — | `[ { day, month, year: Number|null, name, relation } ]` |
 | `save_birthdays` | `{ list }` | — (grava `~/.claude/claudebar/aniversarios.txt`, mesmo formato da versão Mac) |
 | `get_holidays` | — | `{ today: { title, subtitle, costume } | null, next: { date: "AAAA-MM-DD", title, subtitle } | null }` |
-| `get_settings` | — | `{ autoDance, breaks, sleep, battery, errors, approve, surprises, pet, weather, minis: Boolean…, floating: "auto"|"always"|"never", city: String }` |
-| `set_setting` | `{ key, value }` | — (`value` Boolean, ou String para `floating`/`city`) |
+| `get_settings` | — | `{ autoDance, breaks, sleep, battery, errors, approve, surprises, pet, weather, minis: Boolean…, floating: "auto"|"always"|"never", city: String, language: "auto"|"pt"|"en", lang: "pt"|"en" }` (`lang` = the language in use, with `auto` resolved) |
+| `set_setting` | `{ key, value }` | — (`value` Boolean, ou String para `floating`/`city`/`language`) |
 | `get_weather` | — | `{ status: "off"|"loading"|"ok"|"notFound"|"failed", place, temperature, kind: "rain"|"sun"|"cold"|"mild"|null, summary }` |
 | `get_wardrobe` | — | `[ { id, name, slot: "head"|"face"|"neck", unlockHint, unlocked: Boolean, worn: Boolean } ]` |
 | `set_outfit` | `{ slot, id: String|null }` | — |
@@ -81,10 +85,21 @@ Quando há dança ou special com mensagem própria (data especial, conquista, ca
 | `open_app_window` | — | — |
 | `open_session` | — | `Boolean` (traz para a frente a janela da sessão mais recente, mesmo minimizada) |
 
-Eventos extras: `stats` (quando as estatísticas mudam, sem payload — a janela pede de novo).
+Eventos extras: `stats` (quando as estatísticas ou os ajustes mudam, sem payload — a janela pede de novo).
 
 ## 4. Arquivos e dados
 
 - Tudo em `~/.claude/claudebar/` (mesmos arquivos da versão Mac): `sessions/`, `activity/`, `errors/`, `requests/`, `answers/`, `meta/`, `limit`, `aniversarios.txt`.
 - Ajustes, guarda-roupa, conquistas desbloqueadas, nível visto, danças vistas: `~/.claude/claudebar/claudinho-dados.json` (só da versão Windows/Linux).
 - Estatísticas: lidas dos transcripts em `~/.claude/projects/**/*.jsonl`, como `Stats.swift`.
+
+## 5. Language and region
+
+- Setting `language` (saved in `claudinho-dados.json`): `"auto"` (default) | `"pt"` | `"en"`.
+  `auto` → Portuguese when the system language starts with `pt`, English otherwise
+  (Linux: `LC_ALL` / `LC_MESSAGES` / `LANG`; Windows: the display language).
+- Region (`src-tauri/src/lang.rs`): from the system locale (`pt_BR.UTF-8`, `en-US`… → `BR`, `US`).
+  It only decides **which** special days appear (Brazil only, everywhere except Brazil, US only); the texts follow the language.
+- When `language` changes (`set_setting`), the core renames the tray menu items, recomputes the status and emits
+  `status` and `stats`; windows call `get_settings` again and re-render with the new `lang`.
+- Birthdays file: same name and format; the "yourself" line accepts `eu` or `me`.

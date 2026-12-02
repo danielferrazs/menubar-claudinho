@@ -36,6 +36,8 @@ pub struct WeatherCache {
 pub struct Data {
     pub settings: BTreeMap<String, bool>,
     pub floating: Option<String>,
+    /// "auto" | "pt" | "en" (texts in Portuguese or English; auto follows the system)
+    pub language: Option<String>,
     pub city: String,
     /// lugar ("head" | "face" | "neck") -> peça
     pub outfit: BTreeMap<String, String>,
@@ -61,6 +63,12 @@ impl Data {
             _ => "never".into(),
         }
     }
+    pub fn language(&self) -> String {
+        match self.language.as_deref() {
+            Some(l @ ("auto" | "pt" | "en")) => l.to_string(),
+            _ => "auto".into(),
+        }
+    }
     pub fn to_settings_json(&self) -> Value {
         let mut m = serde_json::Map::new();
         for k in SWITCHES {
@@ -68,6 +76,9 @@ impl Data {
         }
         m.insert("floating".into(), json!(self.floating()));
         m.insert("city".into(), json!(self.city));
+        m.insert("language".into(), json!(self.language()));
+        // The language actually in use ("pt" | "en"), with "auto" already resolved.
+        m.insert("lang".into(), json!(crate::lang::code()));
         Value::Object(m)
     }
 }
@@ -75,10 +86,12 @@ impl Data {
 static STORE: Mutex<Option<Data>> = Mutex::new(None);
 
 fn load() -> Data {
-    std::fs::read_to_string(paths::data_file())
+    let d: Data = std::fs::read_to_string(paths::data_file())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    crate::lang::set_choice(&d.language());
+    d
 }
 
 /// Lê (sem gravar).
@@ -106,6 +119,10 @@ pub fn on(key: &str) -> bool {
 pub fn set(d: &mut Data, key: &str, value: &Value) -> bool {
     match (key, value) {
         ("floating", Value::String(s)) if ["auto", "always", "never"].contains(&s.as_str()) => d.floating = Some(s.clone()),
+        ("language", Value::String(s)) if ["auto", "pt", "en"].contains(&s.as_str()) => {
+            d.language = Some(s.clone());
+            crate::lang::set_choice(s);
+        }
         ("city", Value::String(s)) => {
             let c = s.trim().to_string();
             if c != d.city {
@@ -135,6 +152,11 @@ mod tests {
         assert!(set(&mut d, "floating", &json!("always")));
         assert!(!set(&mut d, "floating", &json!("sometimes")));
         assert!(!set(&mut d, "nope", &json!(true)));
+        assert_eq!(d.language(), "auto");
+        assert!(set(&mut d, "language", &json!("en")));
+        assert!(!set(&mut d, "language", &json!("fr")));
+        assert!(!set(&mut d, "language", &json!(true)));
+        assert_eq!(d.language(), "en");
         d.weather = Some(WeatherCache { city: "X".into(), lat: 0.0, lon: 0.0, place: "X".into() });
         assert!(set(&mut d, "city", &json!(" Campinas, SP ")));
         assert_eq!(d.city, "Campinas, SP");
@@ -143,9 +165,12 @@ mod tests {
         assert_eq!(j["breaks"], json!(false));
         assert_eq!(j["pet"], json!(true));
         assert_eq!(j["floating"], json!("always"));
+        assert_eq!(j["language"], json!("en"));
+        assert!(j["lang"] == json!("pt") || j["lang"] == json!("en"));
         // Ida e volta pelo JSON.
         let back: Data = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
         assert_eq!(back.city, "Campinas, SP");
+        assert_eq!(back.language(), "en");
         assert!(!back.on("breaks"));
     }
 }

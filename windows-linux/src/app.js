@@ -1,14 +1,40 @@
 // Liga as telas (painel e tirinha) ao núcleo em Rust: recebe o status e desenha o Claudinho.
 import { drawCentered } from "./mascot.js";
+import { L, setLang } from "./i18n.js";
 
 const T = window.__TAURI__;
 const invoke = T.core.invoke;
 const win = T.window.getCurrentWindow();
 
-let state = { status: { mood: "idle", title: "Pronto", subtitle: "Esperando seu prompt", request: null, sleeping: false }, mood_since: Date.now() / 1000, pinned: false };
+let state = { status: { mood: "idle", title: "", subtitle: "", request: null, sleeping: false }, mood_since: Date.now() / 1000, pinned: false };
 
 const $ = (id) => document.getElementById(id);
 const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+const strip = document.body.dataset.view === "strip";
+
+/** Os textos fixos do painel e da tirinha, no idioma atual. */
+function applyTexts() {
+  document.title = strip ? L("Claudinho (tirinha)", "Claudinho (strip)") : "Claudinho";
+  const set = (id, prop, v) => { const el = $(id); if (el) el[prop] = v; };
+  const what = document.querySelector(".ask .what");
+  if (what) what.textContent = L("O Claude quer permissão para:", "Claude wants permission to:");
+  if (strip) {
+    set("allow", "title", L("Permitir", "Allow"));
+    set("deny", "title", L("Negar", "Deny"));
+  } else {
+    set("allow", "textContent", L("✓ Permitir", "✓ Allow"));
+    set("deny", "textContent", L("✕ Negar", "✕ Deny"));
+  }
+  set("look", "textContent", L("Ver", "View"));
+  set("pin", "title", L("Fixar: fica sempre aberto e dá para arrastar", "Pin: stays open and can be dragged around"));
+  fit();
+}
+
+/** Pega o idioma do núcleo ("pt" | "en", com o "auto" já resolvido). */
+async function syncLang() {
+  const s = await invoke("get_settings").catch(() => null);
+  if (s && (setLang(s.lang) || !syncLang.done)) { syncLang.done = true; applyTexts(); }
+}
 
 function render() {
   const s = state.status;
@@ -84,5 +110,7 @@ for (const [id, value] of [["allow", "allow"], ["deny", "deny"], ["look", "dialo
 $("pin")?.addEventListener("click", () => invoke("set_pinned", { pinned: !state.pinned }));
 
 T.event.listen("status", (e) => { state = e.payload; render(); });
+T.event.listen("stats", () => syncLang());   // os ajustes (e o idioma) mudam com este aviso
+syncLang();
 invoke("get_status").then((p) => { state = p; render(); });
 requestAnimationFrame(frame);

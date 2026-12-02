@@ -1,7 +1,10 @@
 [package]
 name = "claudinho"
 version = "0.1.0"
-description = "Claudinho para Windows e Linux: mostra o que o Claude Code está fazendo"
+description = "Claudinho for Windows and Linux: a tiny pixel Claude that shows what Claude Code is doing"
+license = "MIT"
+authors = ["danielferrazs"]
+repository = "https://github.com/danielferrazs/menubar-claudinho"
 edition = "2021"
 
 [build-dependencies]
@@ -35,4 +38,5 @@ windows = { version = "0.62", features = [
   "Win32_System_Diagnostics_ToolHelp",
   "Media_Control",
   "Foundation",
+  "Win32_Globalization",
 ] }

@@ -118,11 +118,11 @@ struct AnswerButtons: View {
     var compact = false
     var body: some View {
         HStack(spacing: 6) {
-            Button { answer("allow") } label: { Label(compact ? "" : "Permitir", systemImage: "checkmark") }
+            Button { answer("allow") } label: { Label(compact ? "" : L("Permitir", "Allow"), systemImage: "checkmark") }
                 .buttonStyle(.borderedProminent).tint(Color(red: 0.20, green: 0.58, blue: 0.32))
-            Button { answer("deny") } label: { Label(compact ? "" : "Negar", systemImage: "xmark") }
+            Button { answer("deny") } label: { Label(compact ? "" : L("Negar", "Deny"), systemImage: "xmark") }
                 .buttonStyle(.borderedProminent).tint(Color(red: 0.75, green: 0.26, blue: 0.23))
-            Button("Ver") { answer("dialog") }.buttonStyle(.bordered)
+            Button(L("Ver", "View")) { answer("dialog") }.buttonStyle(.bordered)
         }
         .controlSize(compact ? .small : .regular)
         .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
@@ -168,7 +168,7 @@ struct PocketBarView: View {
 
             if let r = pocket.request {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("O Claude quer permissão para:").font(.caption).foregroundStyle(.secondary)
+                    Text(L("O Claude quer permissão para:", "Claude wants permission to:")).font(.caption).foregroundStyle(.secondary)
                     Text(r).font(.system(.callout, design: .monospaced)).lineLimit(3)
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
@@ -189,7 +189,7 @@ struct PocketBarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(pocket.pinned ? "Desafixar" : "Fixar: fica sempre aberto")
+            .help(pocket.pinned ? L("Desafixar", "Unpin") : L("Fixar: fica sempre aberto", "Pin: stays open"))
             .padding(8)
             .opacity(pocket.mouseNear ? 1 : 0)            // only when the mouse comes near
             .animation(.easeInOut(duration: 0.15), value: pocket.mouseNear)

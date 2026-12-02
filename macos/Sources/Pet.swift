@@ -12,12 +12,12 @@ enum Progression {
 
     static func title(_ level: Int) -> String {
         switch level {
-        case ..<3: return "Novato"
-        case 3..<5: return "Aprendiz"
-        case 5..<8: return "Parceiro"
-        case 8..<12: return "Veterano"
-        case 12..<20: return "Mestre"
-        default: return "Lenda"
+        case ..<3: return L("Novato", "Rookie")
+        case 3..<5: return L("Aprendiz", "Apprentice")
+        case 5..<8: return L("Parceiro", "Partner")
+        case 8..<12: return L("Veterano", "Veteran")
+        case 12..<20: return L("Mestre", "Master")
+        default: return L("Lenda", "Legend")
         }
     }
 
@@ -36,10 +36,10 @@ struct PetState {
     var sad: Bool { energy < 25 }
 
     var label: String {
-        if energy < 25 { return "Com saudade… tô com fome de prompt 🥺" }
-        if happiness > 75 { return "Feliz da vida 😄" }
-        if energy < 50 { return "Um pouco cansado" }
-        return "De boa"
+        if energy < 25 { return L("Com saudade… tô com fome de prompt 🥺", "Missing you… hungry for prompts 🥺") }
+        if happiness > 75 { return L("Feliz da vida 😄", "Happy as can be 😄") }
+        if energy < 50 { return L("Um pouco cansado", "A little tired") }
+        return L("De boa", "Chilling")
     }
 
     static func from(_ s: UsageStats, now: Date = Date()) -> PetState {
@@ -53,7 +53,16 @@ struct PetState {
 
 // MARK: - Wardrobe
 
-enum Slot: String, CaseIterable { case head = "Cabeça", face = "Rosto", neck = "Pescoço" }
+enum Slot: String, CaseIterable {
+    case head = "Cabeça", face = "Rosto", neck = "Pescoço"
+    var name: String {
+        switch self {
+        case .head: return L("Cabeça", "Head")
+        case .face: return L("Rosto", "Face")
+        case .neck: return L("Pescoço", "Neck")
+        }
+    }
+}
 
 enum Accessory: String, CaseIterable, Identifiable {
     case cap, beanie, headphones, flower, sunglasses, nerdGlasses, scarf, bowtie
@@ -69,28 +78,28 @@ enum Accessory: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .cap: return "Boné"
-        case .beanie: return "Gorro de lã"
-        case .headphones: return "Fone de ouvido"
-        case .flower: return "Florzinha"
-        case .sunglasses: return "Óculos escuros"
-        case .nerdGlasses: return "Óculos de nerd"
-        case .scarf: return "Cachecol"
-        case .bowtie: return "Gravata-borboleta"
+        case .cap: return L("Boné", "Cap")
+        case .beanie: return L("Gorro de lã", "Beanie")
+        case .headphones: return L("Fone de ouvido", "Headphones")
+        case .flower: return L("Florzinha", "Little flower")
+        case .sunglasses: return L("Óculos escuros", "Sunglasses")
+        case .nerdGlasses: return L("Óculos de nerd", "Nerd glasses")
+        case .scarf: return L("Cachecol", "Scarf")
+        case .bowtie: return L("Gravata-borboleta", "Bow tie")
         }
     }
 
     /// How you unlock it, and whether you have.
     var unlockHint: String {
         switch self {
-        case .cap: return "Nível 2"
-        case .sunglasses: return "Nível 3"
-        case .scarf: return "Nível 4"
-        case .headphones: return "Nível 5"
-        case .flower: return "Nível 10"
-        case .bowtie: return "Conquista “Papo bom”"
-        case .nerdGlasses: return "Conquista “Mão na massa”"
-        case .beanie: return "Conquista “Esquentando”"
+        case .cap: return L("Nível 2", "Level 2")
+        case .sunglasses: return L("Nível 3", "Level 3")
+        case .scarf: return L("Nível 4", "Level 4")
+        case .headphones: return L("Nível 5", "Level 5")
+        case .flower: return L("Nível 10", "Level 10")
+        case .bowtie: return L("Conquista “Papo bom”", "Achievement “Good chat”")
+        case .nerdGlasses: return L("Conquista “Mão na massa”", "Achievement “Hands-on”")
+        case .beanie: return L("Conquista “Esquentando”", "Achievement “Warming up”")
         }
     }
 

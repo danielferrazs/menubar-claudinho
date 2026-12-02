@@ -1,6 +1,7 @@
 //! `claudinho install` / `uninstall`: registra (ou remove) os hooks no `~/.claude/settings.json`.
 //! Cada hook chama este mesmo executável: `"<caminho>" hook <estado>`.
 
+use crate::lang::t;
 use serde_json::{json, Value};
 
 const EVENTS: [(&str, Option<&str>, &str); 10] = [
@@ -53,10 +54,11 @@ pub fn is_installed() -> bool {
 
 pub fn install(force: bool) -> i32 {
     if cfg!(target_os = "macos") && !force {
-        eprintln!("No Mac, use a versão nativa (macos/ no repositório), que também tem a Touch Bar. Use --force para instalar mesmo assim.");
+        eprintln!("{}", t("No Mac, use a versão nativa (macos/ no repositório), que também tem a Touch Bar. Use --force para instalar mesmo assim.",
+                          "On a Mac, use the native version (macos/ in the repository), which also has the Touch Bar. Use --force to install anyway."));
         return 1;
     }
-    let exe = match std::env::current_exe() { Ok(p) => p, Err(e) => { eprintln!("Não achei o executável: {e}"); return 1; } };
+    let exe = match std::env::current_exe() { Ok(p) => p, Err(e) => { eprintln!("{}: {e}", t("Não achei o executável", "Couldn't find the executable")); return 1; } };
     let exe = exe.to_string_lossy().to_string();
     let mut s = load();
     remove_ours(&mut s);
@@ -70,8 +72,8 @@ pub fn install(force: bool) -> i32 {
         list.as_array_mut().unwrap().push(g);
     }
     match save(&s) {
-        Ok(_) => { println!("Hooks instalados em {}", settings_path().display()); 0 }
-        Err(e) => { eprintln!("Não consegui salvar o settings.json: {e}"); 1 }
+        Ok(_) => { println!("{} {}", t("Hooks instalados em", "Hooks installed in"), settings_path().display()); 0 }
+        Err(e) => { eprintln!("{}: {e}", t("Não consegui salvar o settings.json", "Couldn't save settings.json")); 1 }
     }
 }
 
@@ -79,7 +81,7 @@ pub fn uninstall() -> i32 {
     let mut s = load();
     remove_ours(&mut s);
     match save(&s) {
-        Ok(_) => { println!("Hooks do Claudinho removidos."); 0 }
-        Err(e) => { eprintln!("Não consegui salvar o settings.json: {e}"); 1 }
+        Ok(_) => { println!("{}", t("Hooks do Claudinho removidos.", "Claudinho's hooks removed.")); 0 }
+        Err(e) => { eprintln!("{}: {e}", t("Não consegui salvar o settings.json", "Couldn't save settings.json")); 1 }
     }
 }

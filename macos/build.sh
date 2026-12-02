@@ -1,11 +1,22 @@
 #!/bin/sh
 # Builds build/Claudinho.app
+#   ARCHS="arm64 x86_64" ./build.sh   universal app (Apple silicon + Intel); default: this Mac only
+#   ADHOC=1 ./build.sh                 ad-hoc signature (for a package other people download)
 set -e
 cd "$(dirname "$0")"
+VERSION="1.0.0"
+MIN_MACOS="13.0"
 APP="build/Claudinho.app"
+ARCHS="${ARCHS:-$(uname -m)}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-swiftc -O -o "$APP/Contents/MacOS/Claudinho" Sources/*.swift -framework Cocoa
+BINS=""
+for arch in $ARCHS; do
+  swiftc -O -target "$arch-apple-macos$MIN_MACOS" -o "build/Claudinho-$arch" Sources/*.swift -framework Cocoa
+  BINS="$BINS build/Claudinho-$arch"
+done
+lipo -create $BINS -output "$APP/Contents/MacOS/Claudinho"
+rm -f $BINS
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -17,16 +28,24 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Claudinho</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array>
+  <key>NSHumanReadableCopyright</key><string>MIT License. Not affiliated with Anthropic.</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Para o Claudinho dançar no ritmo da música que está tocando no Spotify ou no Música.</string>
-  <key>LSMinimumSystemVersion</key><string>10.15</string>
+  <key>NSAppleEventsUsageDescription</key><string>So Claudinho can dance to the song playing in Spotify or Apple Music.</string>
+  <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
 </dict></plist>
 PLIST
 # Icon: B (ivory) for light mode, A (night) for dark mode. The app switches the Dock icon itself;
 # Finder shows the light one (AppIcon.icns).
 mkdir -p "$APP/Contents/Resources"
 cp Resources/AppIcon-light.png Resources/AppIcon-dark.png "$APP/Contents/Resources/"
+# The permission text macOS shows, in English and Portuguese.
+mkdir -p "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/pt-BR.lproj"
+printf '"NSAppleEventsUsageDescription" = "So Claudinho can dance to the song playing in Spotify or Apple Music.";\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+printf '"NSAppleEventsUsageDescription" = "Para o Claudinho dançar no ritmo da música que está tocando no Spotify ou no Música.";\n' > "$APP/Contents/Resources/pt-BR.lproj/InfoPlist.strings"
 ICONSET="build/AppIcon.iconset"
 rm -rf "$ICONSET"; mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
@@ -39,7 +58,9 @@ rm -rf "$ICONSET"
 # Sign with the local "Touchbar Claude Local" certificate when you have it: the signature stays the
 # same across builds, so macOS keeps the Accessibility / Automation permissions. Otherwise ad-hoc.
 IDENTITY="Touchbar Claude Local"
-if security find-identity -p codesigning 2>/dev/null | grep -q "\"$IDENTITY\""; then
+if [ "$ADHOC" = "1" ]; then
+  codesign --force --sign - "$APP"
+elif security find-identity -p codesigning 2>/dev/null | grep -q "\"$IDENTITY\""; then
   codesign --force --sign "$IDENTITY" "$APP" || { echo "Signing with $IDENTITY failed; using ad-hoc."; codesign --force --sign - "$APP" >/dev/null 2>&1 || true; }
 else
   codesign --force --sign - "$APP" >/dev/null 2>&1 || true

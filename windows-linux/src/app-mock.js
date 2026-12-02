@@ -1,8 +1,17 @@
 // Dados de mentira para abrir app.html num navegador comum, sem o núcleo em Rust.
 // Só liga quando window.__TAURI__ não existe (no Tauri ele é injetado antes de qualquer script).
+// Idioma: app.html?lang=en (ou ?lang=pt); sem isso, "auto" segue o idioma do navegador.
 (function () {
   if (window.__TAURI__) return;
   const now = () => Date.now() / 1000;
+  const urlLang = new URLSearchParams(location.search).get("lang");
+  // O idioma em uso, como o núcleo resolve: "pt" | "en".
+  const resolved = () => {
+    const l = settings.language;
+    if (l === "pt" || l === "en") return l;
+    return (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en";
+  };
+  const L = (pt, en) => (resolved() === "en" ? en : pt);
   const pad = (n) => String(n).padStart(2, "0");
   const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -33,25 +42,43 @@
     lastPrompt: now() - 600, streak: 6, longestStreak: 21, promptsToday: 23, workToday: workByDay[today],
   };
 
-  const ach = [
-    ["first", "👋", "Olá, Claude", "Mandou o primeiro prompt"], ["p100", "💬", "Papo bom", "100 prompts"],
-    ["p1000", "🗣️", "Tagarela", "1.000 prompts"], ["c100", "⌨️", "Mão na massa", "100 comandos rodados"],
-    ["c1000", "🚀", "Máquina de comandos", "1.000 comandos rodados"], ["f10", "🐛", "Errar é humano", "10 comandos que deram erro"],
-    ["s3", "🔥", "Esquentando", "3 dias seguidos"], ["s7", "🔥", "Semana on fire", "7 dias seguidos"],
-    ["s30", "🌋", "Vulcão", "30 dias seguidos"], ["d50", "📅", "Veterano", "50 dias usando o Claude"],
-    ["early", "🌅", "Madrugador", "Um prompt entre 5h e 7h"], ["owl", "🦉", "Coruja", "Um prompt entre meia-noite e 4h"],
-    ["weekend", "🏖️", "Nem no fim de semana", "Usou num sábado ou domingo"], ["multi", "🧠", "Multitarefa", "3 sessões trabalhando ao mesmo tempo"],
-    ["dancer", "🕺", "Pé de valsa", "Viu as 5 danças"], ["bday", "🥳", "Codando no aniversário", "Usou o Claude no seu aniversário"],
-    ["p500", "📣", "Conversador", "500 prompts"], ["p5000", "🏛️", "Lenda do papo", "5.000 prompts"],
-    ["c5000", "🤖", "Terminal humano", "5.000 comandos rodados"], ["f100", "🪲", "Caçador de bugs", "100 comandos que deram erro (e seguiu em frente)"],
-  ].map(([id, emoji, title, detail], i) => ({ id, emoji, title, detail, unlockedAt: i % 3 === 2 ? null : now() - i * 86400 * 9 }));
+  // [id, emoji, [título, detalhe], [title, detail]]
+  const achList = [
+    ["first", "👋", ["Olá, Claude", "Mandou o primeiro prompt"], ["Hello, Claude", "Sent your first prompt"]],
+    ["p100", "💬", ["Papo bom", "100 prompts"], ["Good chat", "100 prompts"]],
+    ["p1000", "🗣️", ["Tagarela", "1.000 prompts"], ["Chatterbox", "1,000 prompts"]],
+    ["c100", "⌨️", ["Mão na massa", "100 comandos rodados"], ["Hands-on", "100 commands run"]],
+    ["c1000", "🚀", ["Máquina de comandos", "1.000 comandos rodados"], ["Command machine", "1,000 commands run"]],
+    ["f10", "🐛", ["Errar é humano", "10 comandos que deram erro"], ["To err is human", "10 commands that failed"]],
+    ["s3", "🔥", ["Esquentando", "3 dias seguidos"], ["Warming up", "3 days in a row"]],
+    ["s7", "🔥", ["Semana on fire", "7 dias seguidos"], ["Week on fire", "7 days in a row"]],
+    ["s30", "🌋", ["Vulcão", "30 dias seguidos"], ["Volcano", "30 days in a row"]],
+    ["d50", "📅", ["Veterano", "50 dias usando o Claude"], ["Veteran", "50 days using Claude"]],
+    ["early", "🌅", ["Madrugador", "Um prompt entre 5h e 7h"], ["Early bird", "A prompt between 5 and 7 a.m."]],
+    ["owl", "🦉", ["Coruja", "Um prompt entre meia-noite e 4h"], ["Night owl", "A prompt between midnight and 4 a.m."]],
+    ["weekend", "🏖️", ["Nem no fim de semana", "Usou num sábado ou domingo"], ["Not even on weekends", "Used it on a Saturday or Sunday"]],
+    ["multi", "🧠", ["Multitarefa", "3 sessões trabalhando ao mesmo tempo"], ["Multitasker", "3 sessions working at once"]],
+    ["dancer", "🕺", ["Pé de valsa", "Viu as 5 danças"], ["Twinkle toes", "Saw all 5 dances"]],
+    ["bday", "🥳", ["Codando no aniversário", "Usou o Claude no seu aniversário"], ["Birthday coder", "Used Claude on your birthday"]],
+    ["p500", "📣", ["Conversador", "500 prompts"], ["Conversationalist", "500 prompts"]],
+    ["p5000", "🏛️", ["Lenda do papo", "5.000 prompts"], ["Chat legend", "5,000 prompts"]],
+    ["c5000", "🤖", ["Terminal humano", "5.000 comandos rodados"], ["Human terminal", "5,000 commands run"]],
+    ["f100", "🪲", ["Caçador de bugs", "100 comandos que deram erro (e seguiu em frente)"], ["Bug hunter", "100 failed commands (and you kept going)"]],
+  ];
+  const ach = () => achList.map(([id, emoji, pt, en], i) => ({
+    id, emoji, title: L(pt[0], en[0]), detail: L(pt[1], en[1]), unlockedAt: i % 3 === 2 ? null : now() - i * 86400 * 9 }));
 
   const wardrobe = [
-    ["cap", "Boné", "head", "Nível 2", true], ["beanie", "Gorro de lã", "head", "Conquista “Esquentando”", true],
-    ["headphones", "Fone de ouvido", "head", "Nível 5", true], ["flower", "Florzinha", "head", "Nível 10", false],
-    ["sunglasses", "Óculos escuros", "face", "Nível 3", true], ["nerdGlasses", "Óculos de nerd", "face", "Conquista “Mão na massa”", true],
-    ["scarf", "Cachecol", "neck", "Nível 4", true], ["bowtie", "Gravata-borboleta", "neck", "Conquista “Papo bom”", false],
-  ].map(([id, name, slot, unlockHint, unlocked]) => ({ id, name, slot, unlockHint, unlocked, worn: id === "cap" }));
+    ["cap", ["Boné", "Cap"], "head", ["Nível 2", "Level 2"], true],
+    ["beanie", ["Gorro de lã", "Beanie"], "head", ["Conquista “Esquentando”", "Achievement “Warming up”"], true],
+    ["headphones", ["Fone de ouvido", "Headphones"], "head", ["Nível 5", "Level 5"], true],
+    ["flower", ["Florzinha", "Little flower"], "head", ["Nível 10", "Level 10"], false],
+    ["sunglasses", ["Óculos escuros", "Sunglasses"], "face", ["Nível 3", "Level 3"], true],
+    ["nerdGlasses", ["Óculos de nerd", "Nerd glasses"], "face", ["Conquista “Mão na massa”", "Achievement “Hands-on”"], true],
+    ["scarf", ["Cachecol", "Scarf"], "neck", ["Nível 4", "Level 4"], true],
+    ["bowtie", ["Gravata-borboleta", "Bow tie"], "neck", ["Conquista “Papo bom”", "Achievement “Good chat”"], false],
+  ].map(([id, names, slot, hints, unlocked]) => ({ id, names, slot, hints, unlocked, worn: id === "cap" }));
+  const wardrobeNow = () => wardrobe.map(({ names, hints, ...w }) => ({ ...w, name: L(...names), unlockHint: L(...hints) }));
 
   let birthdays = [
     { day: 15, month: 8, year: 1990, name: "Carlos", relation: "primo" },
@@ -59,18 +86,23 @@
     { day: 28, month: 11, year: 1988, name: "eu", relation: "" },
   ];
   const settings = { autoDance: true, breaks: true, sleep: true, battery: true, errors: true, approve: true, surprises: true,
-    pet: true, weather: true, minis: false, floating: "auto", city: "Campinas, São Paulo" };
-  let weather = { status: "ok", place: "Campinas, São Paulo, Brasil", temperature: 24, kind: "mild", summary: "⛅ 24°" };
+    pet: true, weather: true, minis: false, floating: "auto", city: "Campinas, São Paulo",
+    language: urlLang === "en" || urlLang === "pt" ? urlLang : "auto" };
+  let weather = { status: "ok", place: "Campinas, São Paulo, Brasil", temperature: 24, kind: "mild" };
+  const weatherNow = () => ({ ...weather, summary: weather.temperature == null ? ""
+    : weather.kind === "rain" ? `🌧️ ${weather.temperature}° · ${L("chovendo", "raining")}` : `⛅ ${weather.temperature}° · ${L("tempo ameno", "mild")}` });
 
-  const moods = [
-    ["idle", "Pronto", "Esperando seu prompt"], ["working", "Matutando...", "$ npm test · 12s"],
-    ["waiting", "Precisa de você", "O Claude está pedindo permissão"], ["done", "Feito!", "Tudo pronto"],
-  ];
+  const moods = () => [
+    ["idle", L("Pronto", "Ready"), L("Esperando seu prompt", "Waiting for your prompt")],
+    ["working", L("Matutando...", "Pondering..."), "$ npm test · 12s"],
+    ["waiting", L("Precisa de você", "Needs you"), L("O Claude está pedindo permissão", "Claude is asking for permission")],
+    ["done", L("Feito!", "Done!"), L("Tudo pronto", "All done")],
+  ][mi];
   let mi = 0, dance = null;
   const status = () => ({
     status: {
-      mood: moods[mi][0], title: dance ? "Uhuul!" : moods[mi][1], subtitle: moods[mi][2],
-      request: moods[mi][0] === "waiting" ? "$ npm test" : null, request_session: null, sleeping: false,
+      mood: moods()[0], title: dance ? L("Uhuul!", "Woohoo!") : moods()[1], subtitle: moods()[2],
+      request: moods()[0] === "waiting" ? "$ npm test" : null, request_session: null, sleeping: false,
       scene: { dance, special: null, costume: null, accessories: wardrobe.filter((w) => w.worn).map((w) => w.id),
         rain: false, music: false, sad: false, sweat: false, alert: false },
     },
@@ -79,35 +111,36 @@
   let moodSince = now();
   const listeners = {};
   const emit = (ev, payload) => (listeners[ev] || []).forEach((f) => f({ event: ev, payload }));
-  setInterval(() => { mi = (mi + 1) % moods.length; moodSince = now(); emit("status", status()); }, 12000);
+  setInterval(() => { mi = (mi + 1) % 4; moodSince = now(); emit("status", status()); }, 12000);
 
-  const progress = () => ({ xp: 6240, level: 8, title: "Veterano", progress: (6240 - 4900) / (6400 - 4900), nextLevelAt: 6400,
-    pet: { energy: 82, happiness: 91, label: "Feliz da vida 😄", sad: false } });
+  const progress = () => ({ xp: 6240, level: 8, title: L("Veterano", "Veteran"), progress: (6240 - 4900) / (6400 - 4900), nextLevelAt: 6400,
+    pet: { energy: 82, happiness: 91, label: L("Feliz da vida 😄", "Happy as can be 😄"), sad: false } });
   const d = new Date(); d.setDate(d.getDate() + 12);
 
   const commands = {
     get_status: status,
     get_stats: () => stats,
     get_progress: progress,
-    get_achievements: () => ach,
+    get_achievements: ach,
     get_birthdays: () => birthdays,
     save_birthdays: ({ list }) => { birthdays = list; },
-    get_holidays: () => ({ today: { title: "Dia de Ação de Graças", subtitle: "Obrigado por codar comigo!", costume: null },
-      next: { date: key(d), title: "Véspera de Natal", subtitle: "Ho ho ho" } }),
-    get_settings: () => settings,
+    get_holidays: () => ({ today: { title: L("Ação de Graças 🦃", "Thanksgiving 🦃"), subtitle: L("Obrigado por codar comigo!", "Thanks for coding with me!"), costume: null },
+      next: { date: key(d), title: L("Véspera de Natal 🎄", "Christmas Eve 🎄"), subtitle: L("Hoje tem ceia!", "Feast tonight!") } }),
+    get_settings: () => ({ ...settings, lang: resolved() }),
     set_setting: ({ key: k, value }) => {
       settings[k] = value;
+      if (k === "language") setTimeout(() => { emit("status", status()); emit("stats", null); }, 20);
       if (k === "city" || k === "weather") {
         weather = { ...weather, status: settings.weather ? "loading" : "off" };
         setTimeout(() => {
           if (!settings.weather) return;
-          weather = /x/i.test(settings.city) ? { status: "notFound", place: "", temperature: null, kind: null, summary: "" }
-            : { status: "ok", place: settings.city + ", Brasil", temperature: 19, kind: "rain", summary: "🌧️ 19°" };
+          weather = /x/i.test(settings.city) ? { status: "notFound", place: "", temperature: null, kind: null }
+            : { status: "ok", place: settings.city + ", Brasil", temperature: 19, kind: "rain" };
         }, 1500);
       }
     },
-    get_weather: () => weather,
-    get_wardrobe: () => wardrobe,
+    get_weather: weatherNow,
+    get_wardrobe: wardrobeNow,
     set_outfit: ({ slot, id }) => {
       wardrobe.forEach((w) => { if (w.slot === slot) w.worn = w.id === id; });
       emit("status", status());
@@ -126,7 +159,7 @@
         const real = window.__CLAUDINHO_DUMP__;
         if (real && cmd in real) return setTimeout(() => ok(JSON.parse(JSON.stringify(real[cmd]))), 10);
         const f = commands[cmd];
-        if (!f) return fail(`comando desconhecido: ${cmd}`);
+        if (!f) return fail(`unknown command: ${cmd}`);
         setTimeout(() => ok(JSON.parse(JSON.stringify(f(args || {}) ?? null))), 10);
       }),
     },

@@ -82,23 +82,23 @@ final class StatusModel {
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "ach.surprises") + 1, forKey: "ach.surprises")
         onAchievementCheck?()
         switch Int.random(in: 0 ..< 10) {
-        case 0: startSpecial(.coffee, 7, "Pausa pro café ☕", "Ninguém é de ferro")
-        case 1: startSpecial(.lunch, 7, "Lanchinho 🍽️", "Bateu uma fominha")
+        case 0: startSpecial(.coffee, 7, L("Pausa pro café ☕", "Coffee break ☕"), L("Ninguém é de ferro", "Nobody's made of steel"))
+        case 1: startSpecial(.lunch, 7, L("Lanchinho 🍽️", "Snack time 🍽️"), L("Bateu uma fominha", "Feeling a bit peckish"))
         case 2, 3: dance()
         case 4:
             let a = Accessory.allCases.randomElement()!
-            show(for: 9) { t in Scene(mood: .idle, t: walkT(t), title: "Desfile 👗", subtitle: "Provando: \(a.name.lowercased())", accessories: [a]) }
+            show(for: 9) { t in Scene(mood: .idle, t: walkT(t), title: L("Desfile 👗", "Fashion show 👗"), subtitle: L("Provando: ", "Trying on: ") + a.name.lowercased(), accessories: [a]) }
         case 5:
-            let c: [(Costume, String)] = [(.party, "chapéu de festa"), (.santa, "gorro de Natal"), (.straw, "chapéu de palha"),
-                                          (.witch, "chapéu de bruxa"), (.crown, "coroa"), (.mask, "máscara"), (.bunny, "orelhinhas")]
+            let c: [(Costume, String)] = [(.party, L("chapéu de festa", "a party hat")), (.santa, L("gorro de Natal", "a Santa hat")), (.straw, L("chapéu de palha", "a straw hat")),
+                                          (.witch, L("chapéu de bruxa", "a witch hat")), (.crown, L("coroa", "a crown")), (.mask, L("máscara", "a mask")), (.bunny, L("orelhinhas", "bunny ears"))]
             let pick = c.randomElement()!
-            show(for: 9) { t in Scene(mood: .idle, t: walkT(t), title: "Fantasia surpresa 🎭", subtitle: "Hoje eu sou de \(pick.1)", costume: pick.0) }
+            show(for: 9) { t in Scene(mood: .idle, t: walkT(t), title: L("Fantasia surpresa 🎭", "Surprise costume 🎭"), subtitle: L("Hoje eu sou de \(pick.1)", "Today I'm wearing \(pick.1)"), costume: pick.0) }
         case 6:
-            show(for: 7) { t in Scene(mood: .idle, t: t, title: "Cantarolando 🎶", subtitle: "Uma musiquinha na cabeça", music: true) }
+            show(for: 7) { t in Scene(mood: .idle, t: t, title: L("Cantarolando 🎶", "Humming 🎶"), subtitle: L("Uma musiquinha na cabeça", "A little tune stuck in my head"), music: true) }
         case 7:
-            show(for: 7) { t in Scene(mood: .idle, t: walkT(t), title: "Vai que chove ☂️", subtitle: "Testando o guarda-chuva", rain: true) }
-        case 8: startSpecial(.facepalm, 3.2, "Ih…", "Lembrei de um bug 🤦")
-        default: startSpecial(.charge, 3.6, "Recarregando ⚡", "Energia nunca é demais")
+            show(for: 7) { t in Scene(mood: .idle, t: walkT(t), title: L("Vai que chove ☂️", "Just in case ☂️"), subtitle: L("Testando o guarda-chuva", "Testing the umbrella"), rain: true) }
+        case 8: startSpecial(.facepalm, 3.2, L("Ih…", "Uh-oh…"), L("Lembrei de um bug 🤦", "Just remembered a bug 🤦"))
+        default: startSpecial(.charge, 3.6, L("Recarregando ⚡", "Recharging ⚡"), L("Energia nunca é demais", "You can never have too much energy"))
         }
     }
 
@@ -128,9 +128,9 @@ final class StatusModel {
         let mins = (c.hour ?? 0) * 60 + (c.minute ?? 0)
         let today = UsageStats.dayKey(Date())
         let slots: [(String, Int, Special, String, String)] = [
-            ("10", 600, .coffee, "Hora do café ☕", "Bora uma pausa?"),
-            ("12", 720, .lunch, "Hora do almoço 🍽️", "Saco vazio não para em pé"),
-            ("15", 900, .coffee, "Café da tarde ☕", "Um cafezinho pra recarregar"),
+            ("10", 600, .coffee, L("Hora do café ☕", "Coffee time ☕"), L("Bora uma pausa?", "Time for a break?")),
+            ("12", 720, .lunch, L("Hora do almoço 🍽️", "Lunch time 🍽️"), L("Saco vazio não para em pé", "Can't code on an empty stomach")),
+            ("15", 900, .coffee, L("Café da tarde ☕", "Afternoon coffee ☕"), L("Um cafezinho pra recarregar", "A little coffee to recharge")),
         ]
         for (id, at, kind, title, sub) in slots where mins >= at && mins < at + 30 && breaksShown[id] != today {
             breaksShown[id] = today
@@ -145,7 +145,7 @@ final class StatusModel {
         let prev = battery
         battery = Battery.read()
         if Settings.on(Settings.battery), let b = battery, let p = prev, b.plugged, !p.plugged {
-            startSpecial(.charge, 3.6, "Nham! ⚡", "Carregando: \(b.level)%")
+            startSpecial(.charge, 3.6, L("Nham! ⚡", "Yum! ⚡"), L("Carregando: ", "Charging: ") + "\(b.level)%")
         }
     }
 
@@ -153,7 +153,7 @@ final class StatusModel {
         guard let e = ToolErrors.newest(after: lastErrorSeen) else { return }
         lastErrorSeen = e.at
         guard Settings.on(Settings.errors), Date().timeIntervalSince1970 - e.at < 15 else { return }
-        startSpecial(.facepalm, 3.2, "Ops!", e.message.isEmpty ? "Um comando falhou" : "Falhou: \(Self.short(e.message, 50))", alert: true)
+        startSpecial(.facepalm, 3.2, L("Ops!", "Oops!"), e.message.isEmpty ? L("Um comando falhou", "A command failed") : L("Falhou: ", "Failed: ") + Self.short(e.message, 50), alert: true)
     }
     /// On special days the mascot dances on its own now and then: shortly after launch, then every 12-25 min.
     private var nextAutoDance = CACurrentMediaTime() + 8
@@ -481,27 +481,27 @@ final class StatusModel {
             let playing = Settings.on(Settings.music) && MusicStore.shared.nowPlaying != nil
             let limited = UsageLimit.current(detailInfo().1) != nil      // "Sem limite de uso" wins over dozing
             if Settings.on(Settings.sleep), !isPreview, !playing, !limited, t > 600 || (hour < 6 && t > 60) {
-                return Scene(mood: .idle, t: t, title: "Dormindo", subtitle: "zzz… manda um prompt pra me acordar", sleeping: true)
+                return Scene(mood: .idle, t: t, title: L("Dormindo", "Sleeping"), subtitle: L("zzz… manda um prompt pra me acordar", "zzz… send a prompt to wake me up"), sleeping: true)
             }
             let stats = StatsStore.shared.stats
             if let lim = UsageLimit.current(detailInfo().1) {
-                return Scene(mood: .idle, t: t, title: lim.week ? "Sem limite na semana" : "Sem limite de uso",
+                return Scene(mood: .idle, t: t, title: lim.week ? L("Sem limite na semana", "Weekly limit reached") : L("Sem limite de uso", "Usage limit reached"),
                              subtitle: UsageLimit.backIn(lim.until))
             }
             if Settings.on(Settings.music), let song = MusicStore.shared.nowPlaying {
-                return Scene(mood: .idle, t: t, title: "Curtindo", subtitle: "♪ " + Self.short(song, 48), music: true)
+                return Scene(mood: .idle, t: t, title: L("Curtindo", "Grooving"), subtitle: "♪ " + Self.short(song, 48), music: true)
             }
             if Settings.on(Settings.pet), StatsStore.shared.loaded, PetState.from(stats).sad {
-                return Scene(mood: .idle, t: t, title: "Com saudade", subtitle: "Tô com fome de prompt 🥺", sad: true)
+                return Scene(mood: .idle, t: t, title: L("Com saudade", "Missing you"), subtitle: L("Tô com fome de prompt 🥺", "I'm hungry for prompts 🥺"), sad: true)
             }
-            return Scene(mood: .idle, t: t, title: "Pronto", subtitle: "Esperando seu prompt")
+            return Scene(mood: .idle, t: t, title: L("Pronto", "Ready"), subtitle: L("Esperando seu prompt", "Waiting for your prompt"))
         case .waiting:
             if let r = request {
-                return Scene(mood: .waiting, t: t, title: "Permitir?", subtitle: Self.label(for: r.tool, detail: r.detail))
+                return Scene(mood: .waiting, t: t, title: L("Permitir?", "Allow?"), subtitle: Self.label(for: r.tool, detail: r.detail))
             }
             let n = waiting.count
-            return Scene(mood: .waiting, t: t, title: "Precisa de você",
-                         subtitle: n > 1 ? "\(n) sessões pedindo permissão" : "O Claude está pedindo permissão")
+            return Scene(mood: .waiting, t: t, title: L("Precisa de você", "Needs you"),
+                         subtitle: n > 1 ? L("\(n) sessões pedindo permissão", "\(n) sessions asking for permission") : L("O Claude está pedindo permissão", "Claude is asking for permission"))
         case .working:
             let dots = String(repeating: ".", count: Int(t * 2.5) % 4)
             let w = working.sorted { $0.updated > $1.updated }
@@ -510,7 +510,7 @@ final class StatusModel {
                 let a = activity[s.id]
                 let detail = (a?.tool == s.tool) ? (a?.detail ?? "") : ""
                 sub = "\(Self.label(for: s.tool, detail: detail)) · \(Self.duration(now - s.workStart))"
-                if w.count > 1 { sub += " · \(w.count) sessões" }
+                if w.count > 1 { sub += L(" · \(w.count) sessões", " · \(w.count) sessions") }
             } else {
                 sub = "$ npm test · \(Self.duration(t))"
             }
@@ -519,33 +519,33 @@ final class StatusModel {
             let verb = SpinnerVerbs.all[(seed + Int(t / 3.2) * 11) % SpinnerVerbs.all.count]  // 11 is coprime with the count, so every verb comes up
             return Scene(mood: .working, t: t, title: verb + dots, subtitle: sub)
         case .done:
-            var sub = "Tudo pronto"
+            var sub = L("Tudo pronto", "All set")
             if let s = done.max(by: { $0.since < $1.since }), !isPreview {
                 // A peek at Claude's answer; the time it took if there's no text to show.
                 if let reply = detailInfo().0?.lastText, let first = Self.firstSentence(reply) {
                     sub = first
                 } else if s.workStart > 0, s.since > s.workStart {
-                    sub = "Terminou em \(Self.duration(s.since - s.workStart))"
+                    sub = L("Terminou em ", "Finished in ") + Self.duration(s.since - s.workStart)
                 }
             }
-            return Scene(mood: .done, t: t, title: "Feito!", subtitle: sub)
+            return Scene(mood: .done, t: t, title: L("Feito!", "Done!"), subtitle: sub)
         }
     }
 
     static func label(for tool: String, detail: String = "") -> String {
         let d = short(detail, 46)
         switch tool {
-        case "": return "Pensando"
-        case "Bash": return d.isEmpty ? "Rodando um comando" : "$ " + d
-        case "BashOutput", "KillShell": return "Rodando um comando"
-        case "Edit", "MultiEdit", "Write", "NotebookEdit": return d.isEmpty ? "Editando arquivos" : "Editando " + d
-        case "Read": return d.isEmpty ? "Lendo arquivos" : "Lendo " + d
-        case "Grep", "Glob", "LS": return d.isEmpty ? "Buscando no código" : "Buscando “\(d)”"
-        case "WebFetch": return d.isEmpty ? "Navegando na web" : "Abrindo " + d
-        case "WebSearch": return d.isEmpty ? "Pesquisando na web" : "Pesquisando “\(d)”"
-        case "Task", "Agent": return d.isEmpty ? "Rodando um subagente" : "Subagente: " + d
-        case "TodoWrite": return "Planejando"
-        default: return tool.hasPrefix("mcp__") ? "Usando uma ferramenta" : tool
+        case "": return L("Pensando", "Thinking")
+        case "Bash": return d.isEmpty ? L("Rodando um comando", "Running a command") : "$ " + d
+        case "BashOutput", "KillShell": return L("Rodando um comando", "Running a command")
+        case "Edit", "MultiEdit", "Write", "NotebookEdit": return d.isEmpty ? L("Editando arquivos", "Editing files") : L("Editando ", "Editing ") + d
+        case "Read": return d.isEmpty ? L("Lendo arquivos", "Reading files") : L("Lendo ", "Reading ") + d
+        case "Grep", "Glob", "LS": return d.isEmpty ? L("Buscando no código", "Searching the code") : L("Buscando “\(d)”", "Searching “\(d)”")
+        case "WebFetch": return d.isEmpty ? L("Navegando na web", "Browsing the web") : L("Abrindo ", "Opening ") + d
+        case "WebSearch": return d.isEmpty ? L("Pesquisando na web", "Searching the web") : L("Pesquisando “\(d)”", "Searching “\(d)”")
+        case "Task", "Agent": return d.isEmpty ? L("Rodando um subagente", "Running a subagent") : L("Subagente: ", "Subagent: ") + d
+        case "TodoWrite": return L("Planejando", "Planning")
+        default: return tool.hasPrefix("mcp__") ? L("Usando uma ferramenta", "Using a tool") : tool
         }
     }
 
@@ -583,11 +583,19 @@ final class StatusModel {
 
 enum SpinnerVerbs {
     // Words of similar width, so the subtitle column stays tight (it sits after the widest one).
-    static let all = [
+    static var all: [String] { Lang.pt ? pt : en }
+    static let pt = [
         "Forjando", "Matutando", "Cozinhando", "Tramando", "Rabiscando", "Maquinando", "Bolando",
         "Garimpando", "Lapidando", "Ruminando", "Tricotando", "Cogitando", "Claudeando", "Fuçando",
         "Esculpindo", "Ponderando", "Burilando", "Martelando", "Costurando", "Pensando", "Marinando",
         "Remexendo", "Fermentando", "Arquitetando", "Destrinchando", "Engenhando", "Peneirando", "Moldando",
+    ]
+    // Same count (28, coprime with 11) so every verb still comes up.
+    static let en = [
+        "Forging", "Pondering", "Cooking", "Plotting", "Scribbling", "Brewing", "Scheming",
+        "Mining", "Polishing", "Mulling", "Knitting", "Musing", "Clauding", "Tinkering",
+        "Sculpting", "Weighing", "Honing", "Hammering", "Stitching", "Thinking", "Marinating",
+        "Stirring", "Fermenting", "Architecting", "Untangling", "Engineering", "Sifting", "Molding",
     ]
 }
 
@@ -795,8 +803,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         get { UserDefaults.standard.object(forKey: "keepShowing") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "keepShowing") }
     }
-    let keepItem = NSMenuItem(title: "Manter na Touch Bar", action: nil, keyEquivalent: "")
-    let nextHolidayItem = NSMenuItem(title: "Próxima data especial", action: nil, keyEquivalent: "")
+    let keepItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    let nextHolidayItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     /// While any screenshot UI is on screen (⌘⇧3 thumbnail, ⌘⇧4 crosshair, ⌘⇧5 toolbar, ⌘⇧6),
     /// the bar steps aside so the Touch Bar shows the screenshot controls (Cancel, Options...).
     private var steppedAside = false
@@ -835,7 +843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let titleFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
-        Renderer.workingTitleWidth = SpinnerVerbs.all
+        Renderer.workingTitleWidth = (SpinnerVerbs.pt + SpinnerVerbs.en)
             .map { NSAttributedString(string: $0 + "...", attributes: [.font: titleFont]).size().width }
             .max() ?? 82
         fullView = MascotView(model: model, compact: false)
@@ -875,10 +883,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             preview: { [weak self] k in
                 self?.showBar()
                 switch k {
-                case .coffee: self?.model.startSpecial(.coffee, 8, "Hora do café ☕", "Bora uma pausa?")
-                case .lunch: self?.model.startSpecial(.lunch, 8, "Hora do almoço 🍽️", "Saco vazio não para em pé")
-                case .charge: self?.model.startSpecial(.charge, 3.6, "Nham! ⚡", "Carregando")
-                case .facepalm: self?.model.startSpecial(.facepalm, 3.2, "Ops!", "Falhou: Exit code 1", alert: true)
+                case .coffee: self?.model.startSpecial(.coffee, 8, L("Hora do café ☕", "Coffee time ☕"), L("Bora uma pausa?", "Time for a break?"))
+                case .lunch: self?.model.startSpecial(.lunch, 8, L("Hora do almoço 🍽️", "Lunch time 🍽️"), L("Saco vazio não para em pé", "Can't code on an empty stomach"))
+                case .charge: self?.model.startSpecial(.charge, 3.6, L("Nham! ⚡", "Yum! ⚡"), L("Carregando", "Charging"))
+                case .facepalm: self?.model.startSpecial(.facepalm, 3.2, L("Ops!", "Oops!"), L("Falhou: Exit code 1", "Failed: Exit code 1"), alert: true)
                 }
             },
             approveChanged: { Self.syncApproveFlag() },
@@ -951,12 +959,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         UserDefaults.standard.set(level, forKey: "pet.level")
         if last > 0, level > last {
             showBar()
-            model.dance(greeting: Holiday(title: "Subiu de nível! ⭐", subtitle: "Nível \(level) · \(Progression.title(level))"))
+            model.dance(greeting: Holiday(title: L("Subiu de nível! ⭐", "Level up! ⭐"), subtitle: L("Nível ", "Level ") + "\(level) · \(Progression.title(level))"))
         }
         for (i, a) in Achievements.evaluate(s).enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 9 + (level > last && last > 0 ? 9 : 0)) { [weak self] in
                 self?.showBar()
-                self?.model.dance(greeting: Holiday(title: "Conquista! \(a.emoji) \(a.title)", subtitle: a.detail))
+                self?.model.dance(greeting: Holiday(title: L("Conquista! ", "Achievement! ") + "\(a.emoji) \(a.title)", subtitle: a.detail))
             }
         }
         NotificationCenter.default.post(name: .statsChanged, object: nil)
@@ -1011,52 +1019,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         statusItem.button?.image = Self.menuIcon()
         let menu = NSMenu()
         menu.delegate = self
-        statusLine.isEnabled = false
-        menu.addItem(statusLine)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Abrir Claudinho…", action: #selector(openWindow), keyEquivalent: "o").target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Mostrar na Touch Bar", action: #selector(showBar), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Esconder da Touch Bar", action: #selector(hideBar), keyEquivalent: "").target = self
-        keepItem.action = #selector(toggleKeep(_:))
-        keepItem.target = self
-        keepItem.state = keepShowing ? .on : .off
-        menu.addItem(keepItem)
-        let auto = menu.addItem(withTitle: "Aparecer quando o status mudar", action: #selector(toggleAuto(_:)), keyEquivalent: "")
-        auto.target = self
-        auto.state = autoShow ? .on : .off
-        menu.addItem(.separator())
-        let previewMenu = NSMenu()
-        for (title, m) in [("Pronto", Mood.idle), ("Trabalhando", .working), ("Precisa de você", .waiting), ("Feito + bandeira", .done)] {
-            let it = previewMenu.addItem(withTitle: title, action: #selector(preview(_:)), keyEquivalent: "")
-            it.target = self
-            it.representedObject = m.rawValue
-        }
-        let danceItem = previewMenu.addItem(withTitle: "Dancinha 🕺", action: #selector(previewDance), keyEquivalent: "")
-        danceItem.target = self
-        nextHolidayItem.action = #selector(previewNextHoliday)
-        nextHolidayItem.target = self
-        previewMenu.addItem(nextHolidayItem)
-        let p = menu.addItem(withTitle: "Prévia da animação", action: nil, keyEquivalent: "")
-        menu.setSubmenu(previewMenu, for: p)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Editar aniversários…", action: #selector(editBirthdays), keyEquivalent: "").target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Sair do Claudinho", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        fillMenu(menu)
         // Left click: the pocket Touch Bar; right click: this menu. The icon is the live Claudinho.
         menuBar = MenuBarController(item: statusItem, menu: menu, model: model,
                                     answer: { [weak self] v in self?.model.answer(v) },
                                     openApp: { [weak self] in self?.openWindow() })
     }
 
+    /// Menu language it was last filled in, so it can be refilled after a change.
+    private var menuIsPT: Bool?
+
+    private func fillMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menuIsPT = Lang.pt
+        statusLine.isEnabled = false
+        menu.addItem(statusLine)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L("Abrir Claudinho…", "Open Claudinho…"), action: #selector(openWindow), keyEquivalent: "o").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L("Mostrar na Touch Bar", "Show on Touch Bar"), action: #selector(showBar), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Esconder da Touch Bar", "Hide from Touch Bar"), action: #selector(hideBar), keyEquivalent: "").target = self
+        keepItem.title = L("Manter na Touch Bar", "Keep on Touch Bar")
+        keepItem.action = #selector(toggleKeep(_:))
+        keepItem.target = self
+        keepItem.state = keepShowing ? .on : .off
+        menu.addItem(keepItem)
+        let auto = menu.addItem(withTitle: L("Aparecer quando o status mudar", "Show when the status changes"), action: #selector(toggleAuto(_:)), keyEquivalent: "")
+        auto.target = self
+        auto.state = autoShow ? .on : .off
+        menu.addItem(.separator())
+        let previewMenu = NSMenu()
+        for (title, m) in [(L("Pronto", "Ready"), Mood.idle), (L("Trabalhando", "Working"), .working), (L("Precisa de você", "Needs you"), .waiting), (L("Feito + bandeira", "Done + flag"), .done)] {
+            let it = previewMenu.addItem(withTitle: title, action: #selector(preview(_:)), keyEquivalent: "")
+            it.target = self
+            it.representedObject = m.rawValue
+        }
+        let danceItem = previewMenu.addItem(withTitle: L("Dancinha 🕺", "Little dance 🕺"), action: #selector(previewDance), keyEquivalent: "")
+        danceItem.target = self
+        nextHolidayItem.title = L("Próxima data especial", "Next special day")
+        nextHolidayItem.action = #selector(previewNextHoliday)
+        nextHolidayItem.target = self
+        previewMenu.addItem(nextHolidayItem)
+        let p = menu.addItem(withTitle: L("Prévia da animação", "Animation preview"), action: nil, keyEquivalent: "")
+        menu.setSubmenu(previewMenu, for: p)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L("Editar aniversários…", "Edit birthdays…"), action: #selector(editBirthdays), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L("Sair do Claudinho", "Quit Claudinho"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
+        if menuIsPT != Lang.pt { fillMenu(menu) }
         let s = model.scene()
         statusLine.title = "\(s.title.trimmingCharacters(in: CharacterSet(charactersIn: "."))) — \(s.subtitle)"
         keepItem.state = keepShowing ? .on : .off
         if let n = Holiday.next() {
             let f = DateFormatter()
-            f.dateFormat = "dd/MM"
-            nextHolidayItem.title = "Próxima data: \(n.holiday.title) (\(f.string(from: n.date)))"
+            f.dateFormat = Lang.pt ? "dd/MM" : "MM/dd"
+            nextHolidayItem.title = L("Próxima data: ", "Next: ") + "\(n.holiday.title) (\(f.string(from: n.date)))"
         }
     }
 
@@ -1073,7 +1093,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     @objc private func editBirthdays() {
         let url = Holiday.birthdaysFile
         if !FileManager.default.fileExists(atPath: url.path) {
-            let header = "# Aniversários do Claudinho\n# Um por linha:  DD/MM Nome, parentesco\n# Use \"eu\" como nome para o seu aniversário.\n\n"
+            let header = L("# Aniversários do Claudinho\n# Um por linha:  DD/MM Nome, parentesco\n# Use \"eu\" como nome para o seu aniversário.\n\n",
+                           "# Claudinho birthdays\n# One per line:  DD/MM Name, relation   (day first, then month)\n# Use \"me\" as the name for your own birthday.\n\n")
             try? header.write(to: url, atomically: true, encoding: .utf8)
         }
         NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),

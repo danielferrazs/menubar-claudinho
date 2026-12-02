@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds Claudinho, installs the Claude Code hooks, and (optionally) starts it at login.
+# Installs Claudinho (building it first when run from the source code), the Claude Code hooks,
+# and (optionally) starts it at login.
 #   ./install.sh            build + hooks + launch
 #   ./install.sh --login    also start Claudinho automatically when you log in
 #   ./install.sh --uninstall
@@ -31,18 +32,24 @@ PY
   # Keep your birthdays list; remove everything else the app and hooks wrote.
   if [ -f "$HOOK_DIR/aniversarios.txt" ]; then
     cp "$HOOK_DIR/aniversarios.txt" "$HOME/.claude/aniversarios-touchbar-claude.txt"
-    echo "Seus aniversários foram guardados em ~/.claude/aniversarios-touchbar-claude.txt"
+    echo "Your birthdays list was kept at ~/.claude/aniversarios-touchbar-claude.txt"
   fi
   rm -rf "$HOOK_DIR"
   echo "Claudinho removed."
   exit 0
 fi
 
-./build.sh
+# From the downloaded package, the app is already here; from the source code, build it.
+if [ -d "Claudinho.app" ]; then
+  SRC_APP="Claudinho.app"
+else
+  ./build.sh
+  SRC_APP="build/Claudinho.app"
+fi
 pkill -x Claudinho 2>/dev/null || true; pkill -x TouchbarClaude 2>/dev/null || true
 mkdir -p "$APPS"
 rm -rf "$INSTALLED"
-ditto build/Claudinho.app "$INSTALLED"
+ditto "$SRC_APP" "$INSTALLED"
 echo "Installed $INSTALLED"
 mkdir -p "$HOOK_DIR"
 cp hooks/claudebar-hook.sh "$HOOK_DIR/claudebar-hook.sh"

@@ -1,5 +1,6 @@
 //! Lê `~/.claude/claudebar/` e decide o que o Claudinho mostra (porte do StatusModel da versão Mac).
 
+use crate::lang::{is_pt, t as tr};
 use crate::limit;
 use crate::paths::{self, now};
 use serde::Serialize;
@@ -58,11 +59,19 @@ const DONE_HOLD: f64 = 60.0;
 const STALE_WORKING: f64 = 20.0 * 60.0;
 
 /// As palavrinhas de quando ele está trabalhando (as mesmas da versão Mac).
-const VERBS: [&str; 28] = [
+const VERBS_PT: [&str; 28] = [
     "Forjando", "Matutando", "Cozinhando", "Tramando", "Rabiscando", "Maquinando", "Bolando",
     "Garimpando", "Lapidando", "Ruminando", "Tricotando", "Cogitando", "Claudeando", "Fuçando",
     "Esculpindo", "Ponderando", "Burilando", "Martelando", "Costurando", "Pensando", "Marinando",
     "Remexendo", "Fermentando", "Arquitetando", "Destrinchando", "Engenhando", "Peneirando", "Moldando",
+];
+
+/// The same little words in English (same order).
+const VERBS_EN: [&str; 28] = [
+    "Forging", "Pondering", "Cooking", "Scheming", "Doodling", "Contriving", "Brewing",
+    "Prospecting", "Polishing", "Ruminating", "Knitting", "Mulling", "Clauding", "Rummaging",
+    "Sculpting", "Deliberating", "Refining", "Hammering", "Stitching", "Thinking", "Marinating",
+    "Tinkering", "Fermenting", "Architecting", "Untangling", "Engineering", "Sifting", "Molding",
 ];
 
 fn read_sessions() -> Vec<Session> {
@@ -93,18 +102,20 @@ pub fn short(s: &str, n: usize) -> String {
 pub fn label(tool: &str, detail: &str) -> String {
     let d = short(detail, 46);
     let or = |empty: &str, with: String| if d.is_empty() { empty.to_string() } else { with };
+    let pt = is_pt();
+    let l = |p: &'static str, e: &'static str| if pt { p } else { e };
     match tool {
-        "" => "Pensando".into(),
-        "Bash" | "PowerShell" => or("Rodando um comando", format!("$ {d}")),
-        "BashOutput" | "KillShell" => "Rodando um comando".into(),
-        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => or("Editando arquivos", format!("Editando {d}")),
-        "Read" => or("Lendo arquivos", format!("Lendo {d}")),
-        "Grep" | "Glob" | "LS" => or("Buscando no código", format!("Buscando “{d}”")),
-        "WebFetch" => or("Navegando na web", format!("Abrindo {d}")),
-        "WebSearch" => or("Pesquisando na web", format!("Pesquisando “{d}”")),
-        "Task" | "Agent" => or("Rodando um subagente", format!("Subagente: {d}")),
-        "TodoWrite" => "Planejando".into(),
-        t if t.starts_with("mcp__") => "Usando uma ferramenta".into(),
+        "" => l("Pensando", "Thinking").into(),
+        "Bash" | "PowerShell" => or(l("Rodando um comando", "Running a command"), format!("$ {d}")),
+        "BashOutput" | "KillShell" => l("Rodando um comando", "Running a command").into(),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => or(l("Editando arquivos", "Editing files"), format!("{} {d}", l("Editando", "Editing"))),
+        "Read" => or(l("Lendo arquivos", "Reading files"), format!("{} {d}", l("Lendo", "Reading"))),
+        "Grep" | "Glob" | "LS" => or(l("Buscando no código", "Searching the code"), format!("{} “{d}”", l("Buscando", "Searching"))),
+        "WebFetch" => or(l("Navegando na web", "Browsing the web"), format!("{} {d}", l("Abrindo", "Opening"))),
+        "WebSearch" => or(l("Pesquisando na web", "Searching the web"), format!("{} “{d}”", l("Pesquisando", "Searching"))),
+        "Task" | "Agent" => or(l("Rodando um subagente", "Running a subagent"), format!("{}: {d}", l("Subagente", "Subagent"))),
+        "TodoWrite" => l("Planejando", "Planning").into(),
+        t if t.starts_with("mcp__") => l("Usando uma ferramenta", "Using a tool").into(),
         t => t.into(),
     }
 }
@@ -143,10 +154,14 @@ pub fn compute(ctx: &Ctx) -> (Status, usize) {
     let n_working = working.len();
 
     if !waiting.is_empty() || request.is_some() {
-        if let Some(r) = &request { return (mk("waiting", "Permitir?".into(), r.2.clone()), n_working); }
+        if let Some(r) = &request { return (mk("waiting", tr("Permitir?", "Allow?").into(), r.2.clone()), n_working); }
         let n = waiting.len();
-        return (mk("waiting", "Precisa de você".into(),
-                  if n > 1 { format!("{n} sessões pedindo permissão") } else { "O Claude está pedindo permissão".into() }), n_working);
+        let sub = if n > 1 {
+            if is_pt() { format!("{n} sessões pedindo permissão") } else { format!("{n} sessions asking for permission") }
+        } else {
+            tr("O Claude está pedindo permissão", "Claude is asking for permission").into()
+        };
+        return (mk("waiting", tr("Precisa de você", "Needs you").into(), sub), n_working);
     }
     if !working.is_empty() {
         working.sort_by(|a, b| b.updated.partial_cmp(&a.updated).unwrap());
@@ -154,44 +169,63 @@ pub fn compute(ctx: &Ctx) -> (Status, usize) {
         let a = read_lines(paths::dir("activity").join(&s.id));
         let detail = if a.first().map(|x| x == &s.tool).unwrap_or(false) { a.get(1).cloned().unwrap_or_default() } else { String::new() };
         let mut sub = format!("{} · {}", label(&s.tool, &detail), duration(t - s.work));
-        if working.len() > 1 { sub += &format!(" · {} sessões", working.len()); }
-        let seed = (s.work as i64).rem_euclid(VERBS.len() as i64) as usize;
-        let verb = VERBS[(seed + ((t - s.work) / 3.2) as usize * 11) % VERBS.len()];
+        if working.len() > 1 { sub += &format!(" · {} {}", working.len(), tr("sessões", "sessions")); }
+        let verbs = if is_pt() { &VERBS_PT } else { &VERBS_EN };
+        let seed = (s.work as i64).rem_euclid(verbs.len() as i64) as usize;
+        let verb = verbs[(seed + ((t - s.work) / 3.2) as usize * 11) % verbs.len()];
         let dots = ".".repeat(((t * 2.5) as usize) % 4);
         return (mk("working", format!("{verb}{dots}"), sub), n_working);
     }
     if let Some(s) = done.iter().max_by(|a, b| a.since.partial_cmp(&b.since).unwrap()) {
         // Uma espiada na resposta do Claude; sem texto, o tempo que levou.
         let sub = if let Some(r) = crate::reply::last_reply(&s.id) { r }
-            else if s.work > 0.0 && s.since > s.work { format!("Terminou em {}", duration(s.since - s.work)) } else { "Tudo pronto".into() };
-        return (mk("done", "Feito!".into(), sub), n_working);
+            else if s.work > 0.0 && s.since > s.work { format!("{} {}", tr("Terminou em", "Finished in"), duration(s.since - s.work)) }
+            else { tr("Tudo pronto", "All done").into() };
+        return (mk("done", tr("Feito!", "Done!").into(), sub), n_working);
     }
     // Parado: dormindo? sem limite de uso? com saudade? ou só esperando.
     let limited = limit::current();   // "Sem limite de uso" vence o cochilo
     if ctx.sleep && limited.is_none() && ctx.now_playing.is_none() && (ctx.idle_for > 600.0 || (ctx.hour < 6 && ctx.idle_for > 60.0)) {
-        let mut st = mk("idle", "Dormindo".into(), "zzz… manda um prompt pra me acordar".into());
+        let mut st = mk("idle", tr("Dormindo", "Sleeping").into(), tr("zzz… manda um prompt pra me acordar", "zzz… send a prompt to wake me up").into());
         st.sleeping = true;
         return (st, n_working);
     }
     if let Some(l) = limited {
-        let title = if l.week { "Sem limite na semana" } else { "Sem limite de uso" };
+        let title = if l.week { tr("Sem limite na semana", "Weekly limit reached") } else { tr("Sem limite de uso", "Usage limit reached") };
         return (mk("idle", title.into(), limit::back_in(l.until, t)), n_working);
     }
     if let Some(song) = &ctx.now_playing {
-        let mut st = mk("idle", "Curtindo".into(), format!("♪ {}", short(song, 48)));
+        let mut st = mk("idle", tr("Curtindo", "Vibing").into(), format!("♪ {}", short(song, 48)));
         st.scene.music = true;
         return (st, n_working);
     }
     if ctx.pet_sad {
-        let mut st = mk("idle", "Com saudade".into(), "Tô com fome de prompt 🥺".into());
+        let mut st = mk("idle", tr("Com saudade", "Missing you").into(), tr("Tô com fome de prompt 🥺", "I'm hungry for prompts 🥺").into());
         st.scene.sad = true;
         return (st, n_working);
     }
-    (mk("idle", "Pronto".into(), "Esperando seu prompt".into()), n_working)
+    (mk("idle", tr("Pronto", "Ready").into(), tr("Esperando seu prompt", "Waiting for your prompt").into()), n_working)
 }
 
 /// Responde ao pedido de permissão: "allow", "deny" ou "dialog" (deixa para o pedido normal).
 pub fn answer(session: &str, value: &str) {
     paths::write_atomic(&paths::dir("answers").join(session), value);
     let _ = std::fs::remove_file(paths::dir("requests").join(session));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_in_both_languages() {
+        crate::lang::test_set(true, "BR");
+        assert_eq!(label("Read", "main.rs"), "Lendo main.rs");
+        assert_eq!(label("", ""), "Pensando");
+        crate::lang::test_set(false, "US");
+        assert_eq!(label("Read", "main.rs"), "Reading main.rs");
+        assert_eq!(label("Bash", ""), "Running a command");
+        assert_eq!(label("Bash", "ls"), "$ ls");
+        assert_eq!(VERBS_PT.len(), VERBS_EN.len());
+    }
 }

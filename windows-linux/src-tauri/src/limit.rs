@@ -141,17 +141,22 @@ pub fn reset_time(text: &str, after: DateTime<Local>) -> Option<DateTime<Local>>
 }
 
 /// "Volta em 2h13min", "Volta em 25min", "Volta em 2d 4h".
+/// English: "Back in 2h 13m", "Back in 25m", "Back in 2d 4h".
 pub fn back_in(until: Option<f64>, now: f64) -> String {
-    let Some(until) = until else { return "Volta em breve".into() };
+    let pt = crate::lang::is_pt();
+    let Some(until) = until else { return if pt { "Volta em breve" } else { "Back soon" }.into() };
     let s = ((until - now) as i64).max(60);
     let (d, h, m) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
-    if d > 0 {
-        format!("Volta em {d}d {h}h")
+    let when = if d > 0 {
+        format!("{d}d {h}h")
     } else if h > 0 {
-        format!("Volta em {h}h{m:02}min")
+        if pt { format!("{h}h{m:02}min") } else { format!("{h}h {m:02}m") }
+    } else if pt {
+        format!("{m}min")
     } else {
-        format!("Volta em {m}min")
-    }
+        format!("{m}m")
+    };
+    format!("{} {when}", if pt { "Volta em" } else { "Back in" })
 }
 
 #[cfg(test)]
@@ -192,6 +197,10 @@ mod tests {
         assert_eq!(back_in(Some(2.0 * 3600.0 + 13.0 * 60.0), 0.0), "Volta em 2h13min");
         assert_eq!(back_in(Some(2.0 * 86400.0 + 4.0 * 3600.0 + 60.0), 0.0), "Volta em 2d 4h");
         assert_eq!(back_in(Some(10.0), 0.0), "Volta em 1min");
+        crate::lang::test_set(false, "US");
+        assert_eq!(back_in(None, 0.0), "Back soon");
+        assert_eq!(back_in(Some(2.0 * 3600.0 + 13.0 * 60.0), 0.0), "Back in 2h 13m");
+        assert_eq!(back_in(Some(25.0 * 60.0 + 5.0), 0.0), "Back in 25m");
     }
 
     #[test]

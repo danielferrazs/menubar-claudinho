@@ -9,6 +9,7 @@ mod achievements;
 mod holidays;
 mod hook;
 mod install;
+mod lang;
 mod limit;
 mod focus;
 mod music;
@@ -43,6 +44,49 @@ pub struct AppState {
 
 /// O item "Tirinha flutuante" da bandeja (fica em dia com o ajuste `floating`).
 struct StripCheck(CheckMenuItem<Wry>);
+
+/// Os itens do menu da bandeja, para trocar os textos quando o idioma muda.
+struct TrayTexts {
+    open: MenuItem<Wry>,
+    connect: MenuItem<Wry>,
+    strip: CheckMenuItem<Wry>,
+    login: CheckMenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+fn connect_text(connected: bool) -> &'static str {
+    if connected {
+        lang::t("Conectado ao Claude Code ✓", "Connected to Claude Code ✓")
+    } else {
+        lang::t("Conectar ao Claude Code", "Connect to Claude Code")
+    }
+}
+
+/// O idioma mudou: textos do menu da bandeja e o status de agora, já no idioma novo.
+fn apply_language(app: &AppHandle) {
+    if let Some(m) = app.try_state::<TrayTexts>() {
+        let _ = m.open.set_text(lang::t("Abrir Claudinho…", "Open Claudinho…"));
+        let _ = m.strip.set_text(lang::t("Tirinha flutuante", "Floating strip"));
+        let _ = m.login.set_text(lang::t("Iniciar com o sistema", "Start with the system"));
+        let _ = m.quit.set_text(lang::t("Sair do Claudinho", "Quit Claudinho"));
+        let connected = install::is_installed();
+        let _ = m.connect.set_text(connect_text(connected));
+        let _ = m.connect.set_enabled(!connected);
+    }
+    let st = app.state::<AppState>();
+    let next = {
+        let mut eng = st.engine.lock().unwrap();
+        let now = paths::now();
+        let ctx = eng.ctx(now);
+        let (base, working) = status::compute(&ctx);
+        eng.tick(base, working, now)
+    };
+    *st.status.lock().unwrap() = next.clone();
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(format!("{} — {}", next.title.trim_end_matches('.'), next.subtitle)));
+    }
+    let _ = app.emit("status", payload(app));
+}
 
 #[derive(serde::Serialize, Clone)]
 struct Payload {
@@ -129,9 +173,14 @@ fn get_settings() -> Value {
 #[tauri::command]
 fn set_setting(app: AppHandle, key: String, value: Value) -> Result<(), String> {
     if !settings::update(|d| settings::set(d, &key, &value)) {
-        return Err(format!("ajuste desconhecido ou valor inválido: {key}"));
+        return Err(format!("{}: {key}", lang::t("ajuste desconhecido ou valor inválido", "unknown setting or invalid value")));
     }
     match key.as_str() {
+        "language" => {
+            apply_language(&app);
+            // As conquistas comemoradas daqui pra frente saem no idioma novo.
+            app.state::<AppState>().engine.lock().unwrap().achievements_dirty = true;
+        }
         "city" | "weather" => {
             weather::refresh_soon();
             app.state::<AppState>().engine.lock().unwrap().achievements_dirty = true;
@@ -158,7 +207,7 @@ fn get_wardrobe() -> Value {
             pet::ACCESSORIES
                 .iter()
                 .map(|a| json!({
-                    "id": a.id, "name": a.name, "slot": a.slot, "unlockHint": a.hint,
+                    "id": a.id, "name": a.name(), "slot": a.slot, "unlockHint": a.hint(),
                     "unlocked": a.unlocked(level, &d.unlocked), "worn": d.outfit.get(a.slot).map(String::as_str) == Some(a.id),
                 }))
                 .collect(),
@@ -169,12 +218,12 @@ fn get_wardrobe() -> Value {
 #[tauri::command]
 fn set_outfit(app: AppHandle, slot: String, id: Option<String>) -> Result<(), String> {
     if !pet::SLOTS.contains(&slot.as_str()) {
-        return Err(format!("lugar desconhecido: {slot}"));
+        return Err(format!("{}: {slot}", lang::t("lugar desconhecido", "unknown slot")));
     }
     match id.filter(|i| !i.is_empty()) {
         Some(id) => {
             if pet::accessory(&id).map(|a| a.slot) != Some(slot.as_str()) {
-                return Err(format!("{id} não vai em {slot}"));
+                return Err(if lang::is_pt() { format!("{id} não vai em {slot}") } else { format!("{id} doesn't go on {slot}") });
             }
             settings::update(|d| d.outfit.insert(slot, id));
         }
@@ -384,17 +433,17 @@ fn main() {
             save_birthdays, get_holidays, get_settings, set_setting, get_weather, get_wardrobe, set_outfit, dance,
             preview_scene, open_app_window, open_session])
         .setup(|app| {
-            let open = MenuItem::with_id(app, "open", "Abrir Claudinho…", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", lang::t("Abrir Claudinho…", "Open Claudinho…"), true, None::<&str>)?;
             let floating_on = settings::read(|d| d.floating()) != "never";
-            let strip_item = CheckMenuItem::with_id(app, "strip", "Tirinha flutuante", true, floating_on, None::<&str>)?;
+            let strip_item = CheckMenuItem::with_id(app, "strip", lang::t("Tirinha flutuante", "Floating strip"), true, floating_on, None::<&str>)?;
             app.manage(StripCheck(strip_item.clone()));
             let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
-            let login_item = CheckMenuItem::with_id(app, "autostart", "Iniciar com o sistema", true, autostart_on, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Sair do Claudinho", true, None::<&str>)?;
+            let login_item = CheckMenuItem::with_id(app, "autostart", lang::t("Iniciar com o sistema", "Start with the system"), true, autostart_on, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", lang::t("Sair do Claudinho", "Quit Claudinho"), true, None::<&str>)?;
             // Liga o Claudinho ao Claude Code (registra os hooks), sem precisar do terminal.
             let connected = install::is_installed();
-            let connect = MenuItem::with_id(app, "connect",
-                if connected { "Conectado ao Claude Code ✓" } else { "Conectar ao Claude Code" }, !connected, None::<&str>)?;
+            let connect = MenuItem::with_id(app, "connect", connect_text(connected), !connected, None::<&str>)?;
+            app.manage(TrayTexts { open: open.clone(), connect: connect.clone(), strip: strip_item.clone(), login: login_item.clone(), quit: quit.clone() });
             // No Mac, quem conversa com o Claude Code é a versão nativa: lá esse item não aparece.
             let menu = if cfg!(target_os = "macos") {
                 Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &strip_item, &login_item,
@@ -420,10 +469,10 @@ fn main() {
                     }
                     "connect" => {
                         if install::install(true) == 0 {
-                            let _ = connect_item.set_text("Conectado ao Claude Code ✓");
+                            let _ = connect_item.set_text(connect_text(true));
                             let _ = connect_item.set_enabled(false);
                         } else {
-                            let _ = connect_item.set_text("Não deu para conectar (veja o README)");
+                            let _ = connect_item.set_text(lang::t("Não deu para conectar (veja o README)", "Couldn't connect (see the README)"));
                         }
                     }
                     "autostart" => {

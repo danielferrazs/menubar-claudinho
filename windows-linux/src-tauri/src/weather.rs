@@ -32,10 +32,10 @@ impl Weather {
     pub fn summary(&self) -> String {
         let Some(t) = self.temperature else { return String::new() };
         let what = match self.kind {
-            Some("rain") => "chovendo",
-            Some("sun") => "sol forte",
-            Some("cold") => "frio",
-            _ => "tempo ameno",
+            Some("rain") => crate::lang::t("chovendo", "raining"),
+            Some("sun") => crate::lang::t("sol forte", "sunny"),
+            Some("cold") => crate::lang::t("frio", "cold"),
+            _ => crate::lang::t("tempo ameno", "mild"),
         };
         format!("{} {t}° · {what}", self.emoji())
     }
@@ -212,7 +212,7 @@ fn geocode(query: &str) -> Result<Option<WeatherCache>, ()> {
         .get("https://geocoding-api.open-meteo.com/v1/search")
         .query("name", name)
         .query("count", "20")
-        .query("language", "pt")
+        .query("language", crate::lang::code())
         .call()
         .map_err(|_| ())?
         .into_string()
@@ -241,6 +241,8 @@ mod tests {
         let w = Weather { status: "ok", place: "Campinas, São Paulo".into(), temperature: Some(19), kind: Some("rain") };
         assert_eq!(w.summary(), "🌧️ 19° · chovendo");
         assert_eq!(Weather::off().summary(), "");
+        crate::lang::test_set(false, "US");
+        assert_eq!(w.summary(), "🌧️ 19° · raining");
     }
 
     #[test]

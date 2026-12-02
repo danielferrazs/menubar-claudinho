@@ -41,10 +41,10 @@ final class WeatherStore: ObservableObject {
         guard let t = temperature else { return "" }
         let what: String
         switch kind {
-        case .rain: what = "chovendo"
-        case .sun: what = "sol forte"
-        case .cold: what = "frio"
-        default: what = "tempo ameno"
+        case .rain: what = L("chovendo", "raining")
+        case .sun: what = L("sol forte", "sunny")
+        case .cold: what = L("frio", "cold")
+        default: what = L("tempo ameno", "mild")
         }
         return "\(emoji) \(t)° · \(what)"
     }
@@ -97,7 +97,7 @@ final class WeatherStore: ObservableObject {
         let name = parts[0], region = parts.count > 1 ? parts[1] : ""
         func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
         var u = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        u.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "20"), .init(name: "language", value: "pt")]
+        u.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "20"), .init(name: "language", value: Lang.pt ? "pt" : "en")]
         URLSession.shared.dataTask(with: u.url!) { data, _, _ in
             let results = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["results"] as? [[String: Any]]) ?? []
             let pick = region.isEmpty ? results.first : (results.first { r in
