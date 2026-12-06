@@ -137,10 +137,10 @@ Requisitos: **macOS 13 (Ventura) ou mais novo**, Apple silicon ou Intel, e o **C
 2. Abra o Terminal na pasta descompactada e rode:
 
    ```bash
-   ./install.sh --login
+   ./install.sh
    ```
 
-   (`--login` abre o Claudinho sozinho quando você entra no Mac; tire se não quiser.)
+   (Para abrir ao ligar o Mac, ative **Abrir ao iniciar** nos Ajustes do app.)
 
 3. O Claudinho não é notarizado pela Apple (isso exige uma conta de desenvolvedor paga), então na primeira vez o macOS pode dizer que não consegue verificar o desenvolvedor. Abra **Ajustes do Sistema ▸ Privacidade e Segurança**, role até o fim e clique em **Abrir Mesmo Assim**.
 
@@ -151,7 +151,7 @@ Precisa do Swift (Xcode ou as Command Line Tools: `xcode-select --install`).
 ```bash
 git clone https://github.com/danielferrazs/menubar-claudinho.git
 cd menubar-claudinho/macos
-./install.sh --login
+./install.sh
 ```
 
 > Depois de instalado, o app não precisa mais da pasta baixada. Para atualizar, rode `./install.sh` de novo a partir de uma versão mais nova.
@@ -217,7 +217,7 @@ Antes de rodar, aqui está tudo o que o `install.sh` mexe:
 1. Copia o app para `~/Applications/Claudinho.app` (para o Spotlight, o Raycast e o Launchpad acharem).
 2. Copia dois scripts pequenos (os hooks) para `~/.claude/claudebar/`.
 3. Adiciona esses hooks, e uma status line se você não tiver uma, ao `~/.claude/settings.json`, depois de salvar um backup em `settings.json.claudebar-backup`. Seus outros ajustes ficam intactos.
-4. Com `--login`, adiciona um item de login em `~/Library/LaunchAgents/com.touchbarclaude.app.plist`.
+4. Para abrir o Claudinho ao ligar o Mac, ative **Abrir ao iniciar** nos Ajustes do app.
 
 Os hooks só escrevem pequenos arquivos de status. Não imprimem nada, a não ser a resposta a um pedido de permissão quando você toca em **Permitir** ou **Negar**. Se você não responder em 25 segundos, ou tocar em **Ver**, o Claude Code pergunta como de costume. `./install.sh --uninstall` desfaz tudo.
 

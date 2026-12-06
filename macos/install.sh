@@ -2,7 +2,6 @@
 # Installs Claudinho (building it first when run from the source code), the Claude Code hooks,
 # and (optionally) starts it at login.
 #   ./install.sh            build + hooks + launch
-#   ./install.sh --login    also start Claudinho automatically when you log in
 #   ./install.sh --uninstall
 set -e
 cd "$(dirname "$0")"
@@ -92,26 +91,15 @@ json.dump(s, open(p, "w"), indent=2)
 print("Hooks installed in", p)
 PY
 
-if [ "$1" = "--login" ]; then
-  mkdir -p "$HOME/Library/LaunchAgents"
-  cat > "$AGENT" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.touchbarclaude.app</string>
-  <key>ProgramArguments</key><array><string>$INSTALLED/Contents/MacOS/Claudinho</string></array>
-  <key>RunAtLoad</key><true/>
-</dict></plist>
-PLIST
-  launchctl unload "$AGENT" 2>/dev/null || true
-  launchctl load "$AGENT"
-  echo "Claudinho will start at login."
+# "Open at login" now lives in the app (Settings). Remove the old LaunchAgent from earlier versions.
+if [ -f "$AGENT" ]; then
+  launchctl bootout "gui/$(id -u)" "$AGENT" 2>/dev/null || true
+  rm -f "$AGENT"
 fi
+[ "$1" = "--login" ] && echo "Turn on 'Open at login' in Claudinho's Settings."
 
 pkill -x Claudinho 2>/dev/null || true; pkill -x TouchbarClaude 2>/dev/null || true
 sleep 0.5
 rm -rf "build/Touchbar Claude.app"   # the old name
-# The login item (--login) may have just started it: open only if it isn't running yet.
-sleep 1
-pgrep -x Claudinho >/dev/null 2>&1 || open "$INSTALLED"
+open "$INSTALLED"
 echo "Claudinho is running. Look at your menu bar (and Touch Bar)."

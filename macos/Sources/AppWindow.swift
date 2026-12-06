@@ -1,5 +1,6 @@
 import Cocoa
 import SwiftUI
+import ServiceManagement
 import Combine
 
 // MARK: - The app window (Início · Aniversários · Conquistas · Ajustes), in Claude's look
@@ -872,6 +873,40 @@ struct SettingRow: View {
     }
 }
 
+struct LoginRow: View {
+    @State private var on = SMAppService.mainApp.status == .enabled
+    @State private var note: String?
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Abrir ao iniciar", "Open at login")).font(.system(size: 13, weight: .medium))
+                Text(note ?? L("O Claudinho abre sozinho quando você liga o Mac.", "Claudinho opens by itself when you log in."))
+                    .font(.system(size: 11)).foregroundStyle(Palette.muted)
+            }
+            Spacer()
+            Toggle("", isOn: $on)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Palette.clay)
+        }
+        .onChange(of: on) { v in
+            let svc = SMAppService.mainApp
+            do {
+                if v, svc.status != .enabled { try svc.register() }
+                if !v, svc.status == .enabled { try svc.unregister() }
+                note = svc.status == .requiresApproval
+                    ? L("Libere o Claudinho em Ajustes do Sistema › Geral › Itens de Início.", "Allow Claudinho in System Settings › General › Login Items.")
+                    : nil
+            } catch {
+                note = L("Não deu para mudar: ", "Couldn't change it: ") + error.localizedDescription
+                on = svc.status == .enabled
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 struct SettingsView: View {
     let actions: WindowActions
     var body: some View {
@@ -884,6 +919,7 @@ struct SettingsView: View {
                     Text(L("O Claudinho mora na barra de menus: clique nele para abrir o painel (com Permitir e Negar), clique duas vezes no Claudinho do painel para abrir o Claude, e use o botão direito para o menu.", "Claudinho lives in the menu bar: click it to open the panel (with Allow and Deny), double-click the Claudinho in the panel to bring up Claude, and right-click for the menu."))
                         .font(.system(size: 11)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 6)
+                    LoginRow()
                     SettingRow(Settings.approve, L("Permitir e negar pelo Claudinho", "Allow and deny from Claudinho"), L("Quando o Claude pede permissão, aparecem os botões Permitir, Negar e Ver.", "When Claude asks for permission, Allow, Deny and View buttons show up.")) { actions.approveChanged() }
                     ModeRow(key: Settings.menuText, default: .auto, title: L("Status escrito na barra de menus", "Status text in the menu bar"),
                             detail: L("Ex.: “Matutando”, “Precisa de você” ao lado do Claudinho. Automático: quando a Touch Bar não está à vista.", "E.g. “Pondering”, “Needs you” next to Claudinho. Automatic: when the Touch Bar isn't in view."))

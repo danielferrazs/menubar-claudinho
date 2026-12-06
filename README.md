@@ -137,10 +137,10 @@ Requirements: **macOS 13 (Ventura) or newer**, Apple silicon or Intel, and **Cla
 2. Open Terminal in the unzipped folder and run:
 
    ```bash
-   ./install.sh --login
+   ./install.sh
    ```
 
-   (`--login` starts Claudinho automatically when you log in; leave it out if you don't want that.)
+   (To open it at login, turn on **Open at login** in the app's Settings.)
 
 3. Claudinho isn't notarized by Apple (that needs a paid developer account), so the first time macOS may say it can't verify the developer. Open **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -151,7 +151,7 @@ Needs Swift (Xcode or the Command Line Tools: `xcode-select --install`).
 ```bash
 git clone https://github.com/danielferrazs/menubar-claudinho.git
 cd menubar-claudinho/macos
-./install.sh --login
+./install.sh
 ```
 
 > Once installed, the app doesn't need the downloaded folder anymore. To update, run `./install.sh` again from a newer version.
@@ -217,7 +217,7 @@ Before you run it, here is everything `install.sh` touches:
 1. Copies the app to `~/Applications/Claudinho.app` (so Spotlight, Raycast and Launchpad find it).
 2. Copies two small shell scripts (the hooks) to `~/.claude/claudebar/`.
 3. Adds those hooks, and a status line if you don't have one, to `~/.claude/settings.json`, after saving a backup at `settings.json.claudebar-backup`. Your other settings are left alone.
-4. With `--login`, adds a login item at `~/Library/LaunchAgents/com.touchbarclaude.app.plist`.
+4. To open Claudinho at login, turn on **Open at login** in the app's Settings.
 
 The hooks only write small status files. They print nothing, except the answer to a permission request when you tap **Allow** or **Deny**. If you don't answer within 25 seconds, or tap **View**, Claude Code asks you as usual. `./install.sh --uninstall` undoes all of it.
 
