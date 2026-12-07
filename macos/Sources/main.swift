@@ -785,7 +785,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     @objc func openWindow() { windowController.show() }
 
+    /// Opened by ClaudinhoWatcher along with Claude: start quietly, without the window. macOS
+    /// can send a "reopen" some time after such a launch; it isn't you asking, because the app
+    /// wasn't brought to the front. Opening it from Spotlight or Raycast brings it to the front.
+    private let launchedInBackground = CommandLine.arguments.contains("--background")
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if launchedInBackground, !NSApp.isActive { return false }
         openWindow()
         return false
     }
@@ -912,6 +918,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
         timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(timer!, forMode: .common)
+
+        // Keep the watcher's LaunchAgent pointing at wherever this copy of the app lives.
+        if UserDefaults.standard.bool(forKey: Settings.followClaude), !ClaudeWatcher.isCurrent { ClaudeWatcher.set(true) }
+        // "Abrir e fechar com o Claude": quit when the Claude app quits. ClaudinhoWatcher
+        // (a tiny login item) opens Claudinho again when Claude opens.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if app?.bundleIdentifier == Settings.claudeBundle, UserDefaults.standard.bool(forKey: Settings.followClaude) {
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     private func frame() {

@@ -17,6 +17,29 @@ for arch in $ARCHS; do
 done
 lipo -create $BINS -output "$APP/Contents/MacOS/Claudinho"
 rm -f $BINS
+# The watcher for "Abrir e fechar com o Claude" (the app installs its LaunchAgent when you turn it on).
+BINS=""
+for arch in $ARCHS; do
+  swiftc -O -target "$arch-apple-macos$MIN_MACOS" -o "build/Watcher-$arch" Watcher/main.swift -framework Cocoa
+  BINS="$BINS build/Watcher-$arch"
+done
+WAPP="$APP/Contents/Library/LoginItems/ClaudinhoWatcher.app"
+mkdir -p "$WAPP/Contents/MacOS"
+lipo -create $BINS -output "$WAPP/Contents/MacOS/ClaudinhoWatcher"
+rm -f $BINS
+cat > "$WAPP/Contents/Info.plist" <<WPLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>ClaudinhoWatcher</string>
+  <key>CFBundleIdentifier</key><string>com.touchbarclaude.watcher</string>
+  <key>CFBundleExecutable</key><string>ClaudinhoWatcher</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>LSBackgroundOnly</key><true/>
+  <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
+</dict></plist>
+WPLIST
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -58,11 +81,15 @@ rm -rf "$ICONSET"
 # Sign with the local "Touchbar Claude Local" certificate when you have it: the signature stays the
 # same across builds, so macOS keeps the Accessibility / Automation permissions. Otherwise ad-hoc.
 IDENTITY="Touchbar Claude Local"
+# Sign the watcher first (inside out), with the same identity as the app.
 if [ "$ADHOC" = "1" ]; then
+  codesign --force --sign - "$WAPP"
   codesign --force --sign - "$APP"
 elif security find-identity -p codesigning 2>/dev/null | grep -q "\"$IDENTITY\""; then
+  codesign --force --sign "$IDENTITY" "$WAPP" || true
   codesign --force --sign "$IDENTITY" "$APP" || { echo "Signing with $IDENTITY failed; using ad-hoc."; codesign --force --sign - "$APP" >/dev/null 2>&1 || true; }
 else
+  codesign --force --sign - "$WAPP" >/dev/null 2>&1 || true
   codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 fi
 echo "Built $APP"

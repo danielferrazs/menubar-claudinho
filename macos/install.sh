@@ -26,7 +26,11 @@ if "claudebar" in s.get("statusLine", {}).get("command", ""): s.pop("statusLine"
 json.dump(s, open(p, "w"), indent=2)
 PY
   launchctl unload "$AGENT" 2>/dev/null || true
-  rm -f "$AGENT"; pkill -x Claudinho || true; pkill -x TouchbarClaude || true
+  rm -f "$AGENT"
+  # The watcher of "Abrir e fechar com o Claude", if it was turned on.
+  launchctl bootout "gui/$(id -u)/com.touchbarclaude.watcher" 2>/dev/null || true
+  rm -f "$HOME/Library/LaunchAgents/com.touchbarclaude.watcher.plist"
+  pkill -x Claudinho || true; pkill -x TouchbarClaude || true
   rm -rf "$INSTALLED"
   # Keep your birthdays list; remove everything else the app and hooks wrote.
   if [ -f "$HOOK_DIR/aniversarios.txt" ]; then

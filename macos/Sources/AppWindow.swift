@@ -907,6 +907,37 @@ struct LoginRow: View {
     }
 }
 
+/// Off by default. Turning it on registers ClaudinhoWatcher, a tiny login item that opens
+/// Claudinho when the Claude app opens; Claudinho quits by itself when Claude quits.
+struct FollowClaudeRow: View {
+    @State private var on = UserDefaults.standard.bool(forKey: Settings.followClaude)
+    @State private var note: String?
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Abrir e fechar com o Claude", "Open and close with Claude")).font(.system(size: 13, weight: .medium))
+                Text(note ?? L("Abriu o app do Claude, o Claudinho abre junto; fechou, ele fecha também.", "Open the Claude app and Claudinho opens too; quit it and Claudinho quits as well."))
+                    .font(.system(size: 11)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle("", isOn: $on)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Palette.clay)
+        }
+        .onChange(of: on) { v in
+            if ClaudeWatcher.set(v) {
+                UserDefaults.standard.set(v, forKey: Settings.followClaude)
+                note = nil
+            } else {
+                note = L("Não deu para ligar o vigia do Claude.", "Couldn't start the Claude watcher.")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 struct SettingsView: View {
     let actions: WindowActions
     var body: some View {
@@ -920,6 +951,7 @@ struct SettingsView: View {
                         .font(.system(size: 11)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 6)
                     LoginRow()
+                    FollowClaudeRow()
                     SettingRow(Settings.approve, L("Permitir e negar pelo Claudinho", "Allow and deny from Claudinho"), L("Quando o Claude pede permissão, aparecem os botões Permitir, Negar e Ver.", "When Claude asks for permission, Allow, Deny and View buttons show up.")) { actions.approveChanged() }
                     ModeRow(key: Settings.menuText, default: .auto, title: L("Status escrito na barra de menus", "Status text in the menu bar"),
                             detail: L("Ex.: “Matutando”, “Precisa de você” ao lado do Claudinho. Automático: quando a Touch Bar não está à vista.", "E.g. “Pondering”, “Needs you” next to Claudinho. Automatic: when the Touch Bar isn't in view."))

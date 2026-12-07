@@ -1,3 +1,5 @@
+import ServiceManagement
+import AppKit
 import Foundation
 import IOKit.ps
 import QuartzCore
@@ -19,6 +21,10 @@ enum Settings {
     static let weather = "weather"            // umbrella, sunglasses, scarf from the weather
     static let music = "music"                // bobs along to Spotify / Apple Music
     static let surprises = "surprises"        // little random moments while idle
+
+    static let followClaude = "followClaude"  // open and close together with the Claude app (default off)
+    static let claudeBundle = "com.anthropic.claudefordesktop"
+    static var claudeRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: claudeBundle).isEmpty }
 
     static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
     static func set(_ key: String, _ v: Bool) { UserDefaults.standard.set(v, forKey: key) }
@@ -177,5 +183,46 @@ enum UsageLimit {
         if d > 0 { return L("Volta em ", "Back in ") + "\(d)d \(h)h" }
         if h > 0 { return L("Volta em ", "Back in ") + "\(h)h\(String(format: "%02d", m))min" }
         return L("Volta em ", "Back in ") + "\(m)min"
+    }
+}
+
+/// "Abrir e fechar com o Claude": a plain LaunchAgent (only while the option is on) that runs
+/// ClaudinhoWatcher, which opens Claudinho when the Claude app opens. A plain agent, not
+/// SMAppService: that one pins the binary's signature and refuses to start after a rebuild.
+enum ClaudeWatcher {
+    static let label = "com.touchbarclaude.watcher"
+    static var plist: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist") }
+
+    static var exe: String { Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LoginItems/ClaudinhoWatcher.app/Contents/MacOS/ClaudinhoWatcher").path }
+
+    /// The agent is already there and points at this copy of the app.
+    static var isCurrent: Bool {
+        let args = NSDictionary(contentsOf: plist)?["ProgramArguments"] as? [String]
+        return args?.first == exe
+    }
+
+    @discardableResult
+    static func set(_ on: Bool) -> Bool {
+        // Clean up the earlier SMAppService registration, if any.
+        try? SMAppService.agent(plistName: "\(label).plist").unregister()
+        launchctl(["bootout", "gui/\(getuid())/\(label)"])
+        try? FileManager.default.removeItem(at: plist)
+        guard on else { return true }
+        let dict: [String: Any] = ["Label": label, "ProgramArguments": [exe], "RunAtLoad": true,
+                                   "KeepAlive": true, "ProcessType": "Background"]
+        try? FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard (dict as NSDictionary).write(to: plist, atomically: true) else { return false }
+        return launchctl(["bootstrap", "gui/\(getuid())", plist.path])
+    }
+
+    @discardableResult
+    private static func launchctl(_ args: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
     }
 }
