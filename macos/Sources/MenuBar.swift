@@ -87,17 +87,35 @@ struct LiveMascot: NSViewRepresentable {
     let scene: () -> Scene
     var fps: Double = 30
     var stayPut = false
-    func makeNSView(context: Context) -> V { let v = V(scene: scene, fps: fps); v.stayPut = stayPut; return v }
+    /// When given, the mascot follows its pace: fewer frames when calm, almost none when still.
+    var model: StatusModel? = nil
+    func makeNSView(context: Context) -> V { let v = V(scene: scene, fps: fps); v.stayPut = stayPut; v.model = model; return v }
     func updateNSView(_ v: V, context: Context) {}
 
     final class V: NSView {
         let scene: () -> Scene
         var stayPut = false
+        weak var model: StatusModel?
         private var timer: Timer?
+        private var ticks = 0
+        private var lastBlink = false
         init(scene: @escaping () -> Scene, fps: Double) {
             self.scene = scene
             super.init(frame: .zero)
-            timer = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.needsDisplay = true }
+            let perSecond = Int(fps.rounded())
+            timer = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in
+                guard let self, self.window?.isVisible == true else { return }
+                self.ticks += 1
+                if let m = self.model, m.isStill {
+                    // Still: only when the eyes open or shut, plus once a second.
+                    let b = m.stillBlinking
+                    guard b != self.lastBlink || self.ticks % max(1, perSecond) == 0 else { return }
+                    self.lastBlink = b
+                } else if let m = self.model, m.isCalm {
+                    guard self.ticks % 3 == 0 else { return }   // calm: a third of the frames
+                }
+                self.needsDisplay = true
+            }
             RunLoop.main.add(timer!, forMode: .common)
         }
         required init?(coder: NSCoder) { fatalError() }
@@ -148,7 +166,7 @@ struct PocketBarView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 // Room for the umbrella, notes and dance moves; he stays in place (no stroll) so nothing is cut off.
-                LiveMascot(scene: { [model = pocket.model] in var s = model.scene(); s.title = ""; s.subtitle = ""; return s }, stayPut: true)
+                LiveMascot(scene: { [model = pocket.model] in var s = model.scene(); s.title = ""; s.subtitle = ""; return s }, stayPut: true, model: pocket.model)
                     .frame(width: 112, height: 58)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(pocket.title).font(.headline)
@@ -203,7 +221,7 @@ struct FloatingBarView: View {
     let answer: (String) -> Void
     var body: some View {
         HStack(spacing: 10) {
-            LiveMascot(scene: { [model = pocket.model] in var s = model.scene(); s.title = ""; s.subtitle = ""; return s })
+            LiveMascot(scene: { [model = pocket.model] in var s = model.scene(); s.title = ""; s.subtitle = ""; return s }, model: pocket.model)
                 .frame(width: 56, height: 34)
             VStack(alignment: .leading, spacing: 1) {
                 Text(pocket.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
@@ -275,8 +293,8 @@ final class MenuBarController: NSObject {
         pocketPanel = p
         if pocket.pinned { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showPocket() } }
 
-        // The little Claudinho moves at 12 frames a second: lively, but easy on the battery.
-        timer = Timer(timeInterval: 1.0 / 12, repeats: true) { [weak self] _ in self?.frame() }
+        // The little Claudinho moves at 8 frames a second (4 when calm): lively, but easy on the CPU.
+        timer = Timer(timeInterval: 1.0 / 8, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(timer!, forMode: .common)
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.updateFloating()
@@ -357,27 +375,58 @@ final class MenuBarController: NSObject {
     }
 
     private var tick = 0
+    private var lastBlink = false
     private func frame() {
-        if pocketPanel.isVisible, tick % 4 == 0, dragStart == nil { fitPocket() }   // grows / shrinks with its content
+        if pocketPanel.isVisible, tick % 3 == 0, dragStart == nil { fitPocket() }   // grows / shrinks with its content
         let near = pocketPanel.isVisible && pocketPanel.frame.insetBy(dx: -24, dy: -24).contains(NSEvent.mouseLocation)
         if near != pocket.mouseNear { pocket.mouseNear = near }
-        let scene = model.scene()
-        item.button?.image = NSImage(size: NSSize(width: 26, height: 18), flipped: true) { r in
-            guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            Renderer.draw(c, bounds: r, scene: scene, compact: true)
-            return true
+        tick += 1
+        // Still (Ready): only when the eyes open or shut, plus once a second.
+        // Calm otherwise: every other frame.
+        if model.isStill {
+            let b = model.stillBlinking
+            if b != lastBlink || tick % 8 == 0 { lastBlink = b; setIconIfChanged(model.scene()) }
+        } else if tick % 2 == 0 || !model.isCalm {
+            setIconIfChanged(model.scene())
         }
         // Text next to it, when the Touch Bar can't be seen (or always / never, from Ajustes).
-        tick += 1
-        if tick % 6 == 0 {
-            let show = ShowMode.get(Settings.menuText, default: .auto).on
-            let t = show ? " " + scene.title.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) : ""
-            if t != lastTitle {
-                lastTitle = t
-                item.button?.title = t
-            }
-            if tick % 24 == 0 { updateFloating() }
+        guard tick % 4 == 0 else { return }
+        let show = ShowMode.get(Settings.menuText, default: .auto).on
+        let t = show ? " " + model.scene().title.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) : ""
+        if t != lastTitle {
+            lastTitle = t
+            item.button?.title = t
         }
+        if tick % 16 == 0 { updateFloating() }
+    }
+
+    // Every new image makes macOS re-snapshot the status item (once per menu bar), which is what
+    // cost the CPU. So each frame is drawn into a small bitmap first, and handed to the button
+    // only when some pixel actually changed.
+    private static let iconSize = NSSize(width: 26, height: 18)
+    private var lastIconPixels = Data()
+    private var lastIconScale: CGFloat = 0
+
+    private func setIconIfChanged(_ scene: Scene) {
+        let scale = max(1, NSScreen.screens.map(\.backingScaleFactor).max() ?? 2)
+        let w = Int(Self.iconSize.width * scale), h = Int(Self.iconSize.height * scale)
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        ctx.translateBy(x: 0, y: CGFloat(h))     // top-left origin, like the flipped NSImage before
+        ctx.scaleBy(x: scale, y: -scale)
+        let saved = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        Renderer.draw(ctx, bounds: NSRect(origin: .zero, size: Self.iconSize), scene: scene, compact: true)
+        NSGraphicsContext.current = saved
+
+        guard let raw = ctx.data else { return }
+        let pixels = Data(bytes: raw, count: w * h * 4)
+        if pixels == lastIconPixels, scale == lastIconScale, item.button?.image != nil { return }
+        lastIconPixels = pixels
+        lastIconScale = scale
+        guard let cg = ctx.makeImage() else { return }
+        item.button?.image = NSImage(cgImage: cg, size: Self.iconSize)
     }
 
     /// Shows or hides the floating strip, following Ajustes and whether the Touch Bar is in view.

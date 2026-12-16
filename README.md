@@ -94,7 +94,7 @@ Turn it on or off in **Settings ▸ Touch Bar ▸ Show on Touch Bar**.
 | **Dynamic buttons** | Buttons shrink or grow so Claudinho's text always fits |
 | **One Claudinho per session** | With 2+ sessions in action, each gets its own little mascot; tap one to jump to it |
 | **Usage bar** | A thin line with your plan's 5-hour limit usage |
-| **Details** | Hold Claudinho: model, context, plan usage and session |
+| **Details** | Tap Claudinho: model, context, plan usage and session (tap again to go back) |
 
 ### Personality
 
@@ -229,8 +229,8 @@ The hooks only write small status files. They print nothing, except the answer t
 | Right-click | Menu bar Claudinho | Menu (open the app, previews, quit…) |
 | Double-click | Claudinho in the panel / strip | Brings up the session's app (even minimized) |
 | 📌 | Panel corner (appears when the pointer is near) | Pins the panel; once pinned, you can drag it |
-| Tap | Claudinho on the Touch Bar | Jumps to the Claude session |
-| Hold | Claudinho on the Touch Bar | Shows model, context, plan usage and session |
+| Tap | Claudinho on the Touch Bar | Switches between Claudinho and the details (model, context, plan usage and session) |
+| Double tap | Claudinho on the Touch Bar | Jumps to the Claude session |
 | 5 quick taps | Claudinho (Touch Bar or panel) | Dance 🕺 (tap again to switch dances) |
 | Tap | A session's little mascot | Jumps to that session |
 | ⌘O | Menu | Opens the app window |
