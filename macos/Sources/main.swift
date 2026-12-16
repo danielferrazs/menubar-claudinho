@@ -55,7 +55,7 @@ final class StatusModel {
     struct Session { var id: String; var state: String; var since: Double; var workStart: Double; var updated: Double; var tool: String }
 
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/sessions")
-    static let doneHold: Double = 60         // wave the flag this long, then go back to idle
+    static let doneHold: Double = 30         // wave the flag this long, then go back to idle
     static let staleWorking: Double = 20 * 60
 
     private(set) var mood: Mood = .idle
