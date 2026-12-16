@@ -94,7 +94,7 @@ Liga e desliga em **Ajustes ▸ Touch Bar ▸ Mostrar na Touch Bar**.
 | **Botões dinâmicos** | Os botões encolhem ou crescem para o texto do Claudinho sempre caber |
 | **Um Claudinho por sessão** | Com 2+ sessões em ação, cada uma ganha seu bonequinho; toque num para ir até ela |
 | **Barra de uso** | Uma linha fina com o uso do limite de 5 horas do seu plano |
-| **Detalhes** | Segure o Claudinho: modelo, contexto, uso do plano e sessão |
+| **Detalhes** | Toque no Claudinho: modelo, contexto, uso do plano e sessão (toque de novo para voltar) |
 
 ### Personalidade
 
@@ -229,8 +229,8 @@ Os hooks só escrevem pequenos arquivos de status. Não imprimem nada, a não se
 | Clique direito | Claudinho da barra de menus | Menu (abrir o app, prévias, sair…) |
 | Dois cliques | Claudinho no painel / tirinha | Traz o app da sessão (mesmo minimizado) |
 | 📌 | Canto do painel (aparece com o ponteiro perto) | Fixa o painel; fixado, dá para arrastar |
-| Toque | Claudinho na Touch Bar | Vai para a sessão do Claude |
-| Segurar | Claudinho na Touch Bar | Mostra modelo, contexto, uso do plano e sessão |
+| Toque | Claudinho na Touch Bar | Alterna entre o Claudinho e os detalhes (modelo, contexto, uso do plano e sessão) |
+| Dois toques | Claudinho na Touch Bar | Vai para a sessão do Claude |
 | 5 toques rápidos | Claudinho (Touch Bar ou painel) | Dança 🕺 (toque de novo para trocar) |
 | Toque | Bonequinho de uma sessão | Vai para essa sessão |
 | ⌘O | Menu | Abre a janela do app |

@@ -55,7 +55,7 @@ final class StatusModel {
     struct Session { var id: String; var state: String; var since: Double; var workStart: Double; var updated: Double; var tool: String }
 
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/sessions")
-    static let doneHold: Double = 60         // wave the flag this long, then go back to idle
+    static let doneHold: Double = 30         // wave the flag this long, then go back to idle
     static let staleWorking: Double = 20 * 60
 
     private(set) var mood: Mood = .idle
@@ -178,6 +178,27 @@ final class StatusModel {
         guard let d = danceStart else { return false }
         return CACurrentMediaTime() - d < danceDuration
     }
+
+    /// Nothing lively going on: Ready (or a few seconds after Done), no dance, special scene,
+    /// preview or busy mini session. The animations then run at a lower frame rate, which is
+    /// most of the time and most of the CPU.
+    var isCalm: Bool {
+        let now = CACurrentMediaTime()
+        let settled = mood == .idle || (mood == .done && now - animStart > 6)
+        return settled && !isDancing && showcase == nil && preview == nil
+            && !(special.map { now < $0.until } ?? false) && miniSessions.isEmpty
+    }
+
+    /// Ready and calm (no music): Claudinho holds still and only blinks now and then, so the
+    /// frame barely ever changes and almost nothing gets redrawn.
+    var isStill: Bool {
+        mood == .idle && isCalm && !(Settings.on(Settings.music) && MusicStore.shared.nowPlaying != nil)
+    }
+    /// While still: eyes shut for a moment every few seconds.
+    var stillBlinking: Bool { fmod(CACurrentMediaTime() - animStart, Self.stillBlinkEvery) < 0.16 }
+    static let stillBlinkEvery = 4.0
+    // Two moments of the idle clip, both standing at rest on the left: eyes open and eyes shut.
+    private static let stillOpenT = 14.9, stillShutT = 14.7
 
     func tick() {
         let now = CACurrentMediaTime()
@@ -439,6 +460,7 @@ final class StatusModel {
             showcase = nil
         }
         var s = statusScene()
+        if isStill { s.t = stillBlinking ? Self.stillShutT : Self.stillOpenT }
         let nowT = CACurrentMediaTime()
         if let h = Holiday.today() { s.costume = h.costume }
         // Wardrobe, plus what the weather calls for in any empty slot.
@@ -619,7 +641,11 @@ final class MascotView: NSView {
     /// Full bar only: show model / context / usage instead of the status text.
     var detailsUntil: Double = 0
     var showingDetails: Bool { !compact && CACurrentMediaTime() < detailsUntil }
-    func toggleDetails() { detailsUntil = showingDetails ? 0 : CACurrentMediaTime() + 15 }
+    /// Tap: Claudinho ⇄ details (model, context, usage limits). Stays until the next tap.
+    func toggleDetails() {
+        detailsUntil = showingDetails ? 0 : .greatestFiniteMagnitude
+        needsDisplay = true
+    }
 
     init(model: StatusModel, compact: Bool) {
         self.model = model
@@ -855,7 +881,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         fullView = MascotView(model: model, compact: false)
         trayView = MascotView(model: model, compact: true)
         trayView.widthAnchor.constraint(equalToConstant: 46).isActive = true
-        // Tap: jump to the app running Claude. Long-press: model / context / usage details.
+        // Tray: tap jumps to the app running Claude; long-press opens the bar on the details.
         trayView.onTap = { [weak self] in self?.showBar() }
         trayView.onLongPress = { [weak self] in
             self?.showBar()
@@ -916,7 +942,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         model.tick()
         showBar()
 
-        timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.frame() }
+        // 15 frames a second on the Touch Bar (7.5 when calm): smooth enough, a fraction of the CPU.
+        timer = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.frame() }
         RunLoop.main.add(timer!, forMode: .common)
 
         // Keep the watcher's LaunchAgent pointing at wherever this copy of the app lives.
@@ -931,16 +958,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
     }
 
+    private var barTick = 0
+    private var barBlink = false
     private func frame() {
         model.tick()
         checkScreenshot()
-        barView.update()
-        fullView.needsDisplay = true
-        trayView.needsDisplay = true
+        barTick += 1
+        if model.isStill {
+            // Still (Ready): redraw only when the eyes open or shut, plus once a second.
+            let b = model.stillBlinking
+            guard b != barBlink || barTick % 15 == 0 else { return }
+            barBlink = b
+        } else {
+            // Calm otherwise (a few seconds after Done...): every other frame.
+            guard barTick % 2 == 0 || !model.isCalm else { return }
+        }
+        barView.update()   // sizes the bar to its text (Permitir / Negar take over when asked)
+        // Only redraw what the Touch Bar is actually showing (no window = not on screen).
+        if fullView.window?.isVisible == true { fullView.needsDisplay = true }
+        if trayView.window?.isVisible == true { trayView.needsDisplay = true }
     }
 
-    // One tap jumps to the session; 5 fast taps start the dance. A tap waits a moment to see
-    // whether more are coming, so a quick run of taps doesn't also switch apps.
+    // One tap: Claudinho ⇄ usage limits (details). Two taps: jump to the Claude session.
+    // 5 fast taps: dance. A tap waits a moment to see whether more are coming.
     private var tapCount = 0
     private var pendingTap: DispatchWorkItem?
 
@@ -959,7 +999,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            if self.tapCount == 1 { self.model.activateFocusApp() }
+            switch self.tapCount {
+            case 1: self.fullView.toggleDetails(); self.barView.update()   // resize at once
+            case 2, 3, 4: self.model.activateFocusApp()
+            default: break
+            }
             self.tapCount = 0
         }
         pendingTap = w
